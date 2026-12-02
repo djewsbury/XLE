@@ -476,12 +476,12 @@ namespace RenderCore { namespace LightingEngine
 		pregAttach._state = Techniques::PreregisteredAttachment::State::Uninitialized;
 		if (desc._projectionMode == ShadowProjectionMode::ArbitraryCubeMap) {
 			pregAttach._desc = CreateDesc(
-				BindFlag::ShaderResource | BindFlag::DepthStencil,
+				BindFlag::ShaderResource | BindFlag::DepthStencil | BindFlag::TransferDst,
 				TextureDesc::PlainCube(desc._width, desc._height, desc._format));
 			pregAttach._name = "shadow-map-cube";
 		} else {
 			pregAttach._desc = CreateDesc(
-				BindFlag::ShaderResource | BindFlag::DepthStencil,
+				BindFlag::ShaderResource | BindFlag::DepthStencil | BindFlag::TransferDst,
 				TextureDesc::Plain2D(desc._width, desc._height, desc._format, 1, arrayCount));
 			pregAttach._name = "shadow-map";
 		}

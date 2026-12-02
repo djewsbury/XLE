@@ -169,7 +169,7 @@ namespace RenderCore { namespace LightingEngine
 			Techniques::PreregisteredAttachment {
 				Techniques::AttachmentSemantics::MultisampleDepth,
 				CreateDesc(
-					BindFlag::DepthStencil | BindFlag::ShaderResource,
+					BindFlag::DepthStencil | BindFlag::ShaderResource | BindFlag::TransferDst,
 					TextureDesc::Plain2D(fbSize[0], fbSize[1], stitching.GetSystemAttachmentFormat(Techniques::SystemAttachmentFormat::MainDepthStencil))),
 				"main-depth"
 			});
