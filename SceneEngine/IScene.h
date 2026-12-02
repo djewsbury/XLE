@@ -49,6 +49,15 @@ namespace SceneEngine
             std::vector<std::function<void(RenderOverlays::IOverlayContext&)>> _pendingOverlays;
         #endif
 
+        void RequireCommandList(RenderCore::BufferUploads::CommandListID);
+
+        void* GetService(uint64_t);
+        void AttachService(uint64_t, void*);
+        template<typename Type>
+            Type* GetService() { return (Type*)GetService(typeid(std::decay_t<Type>).hash_code()); }
+        template<typename Type>
+            void AttachService2(Type& type) { AttachService(typeid(std::decay_t<Type>).hash_code(), &type); }
+
         ExecuteSceneContext(
             IteratorRange<RenderCore::Techniques::DrawablesPacket**> destinationPkts,
             RenderCore::Techniques::DeformersPacket* deformersPacket,
@@ -57,6 +66,9 @@ namespace SceneEngine
         :  _destinationPkts(destinationPkts), _deformersPacket(deformersPacket), _views(views), _complexCullingVolume(complexCullingVolume)
         { _quickMetrics[0] = '\0'; }
         ExecuteSceneContext() { _quickMetrics[0] = '\0'; }
+
+    private:
+        std::vector<std::pair<uint64_t, void*>> _services;
     };
 
     uint32_t ViewMaskForWorldSpaceBoundingSphere(ExecuteSceneContext&, const Float3& center, float radius);
@@ -180,5 +192,12 @@ namespace SceneEngine
         _typeErasedOperators.emplace_back(copied);
         copied->_desc = op;
         AddToOperatorList(*copied);
+    }
+
+    inline void ExecuteSceneContext::RequireCommandList(RenderCore::BufferUploads::CommandListID cmdList)
+    {
+        assert(cmdList != ~0u);
+        _completionCmdList = std::max(cmdList, _completionCmdList);
+        assert(_completionCmdList != ~0u);
     }
 }

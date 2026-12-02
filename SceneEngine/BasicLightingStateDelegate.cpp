@@ -843,6 +843,23 @@ namespace SceneEngine
     IScene::~IScene() {}
     ISceneOverlay::~ISceneOverlay() {}
 
+    void* ExecuteSceneContext::GetService(uint64_t id)
+    {
+		auto i = LowerBound(_services, id);
+		if (i != _services.end() && i->first == id)
+			return i->second;
+		return nullptr;
+	}
+
+    void ExecuteSceneContext::AttachService(uint64_t id, void* ptr)
+    {
+		auto i = LowerBound(_services, id);
+		if (i != _services.end() && i->first == id) {
+			i->second = ptr;
+		} else {
+			_services.insert(i, std::make_pair(id, ptr));
+		}
+	}
 
     constexpr auto LocalToWorld = "LocalToWorld"_h;
     constexpr auto Position = "Position"_h;
