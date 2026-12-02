@@ -55,7 +55,7 @@ namespace RenderCore { namespace Techniques
 
 	std::shared_ptr<IResource> LoadStaticResource(
 		IDevice& device,
-		IteratorRange<std::pair<unsigned, unsigned>*> loadRequests,
+		IteratorRange<LoadRequest*> loadRequests,
 		unsigned resourceSize,
 		::Assets::IFileInterface& file,
 		BindFlag::BitField bindFlags,
@@ -69,18 +69,15 @@ namespace RenderCore { namespace Techniques
 				LinearBufferDesc::Create(resourceSize)),
 			resourceName);
 		Metal::ResourceMap map{device, *result, Metal::ResourceMap::Mode::WriteDiscardPrevious};
-		unsigned iterator = 0;
-		std::sort(loadRequests.begin(), loadRequests.end(), [](auto lhs, auto rhs) { return lhs.first < rhs.first; });
+		std::sort(b2e(loadRequests), [](auto& lhs, auto& rhs) { return lhs._srcOffset < rhs._srcOffset; });
 		for (auto i=loadRequests.begin(); i!=loadRequests.end();) {
 			auto start = i; ++i;
-			while (i != loadRequests.end() && i->first == ((i-1)->first + (i-1)->second)) ++i;		// combine adjacent loads
+			while (i != loadRequests.end() && i->_srcOffset == ((i-1)->_srcOffset + (i-1)->_size) && i->_dstOffset == ((i-1)->_dstOffset + (i-1)->_size)) ++i;		// combine adjacent loads
 			
-			auto endPoint = (i-1)->first + (i-1)->second;
-			file.Seek(start->first + initialOffset);
-			file.Read(PtrAdd(map.GetData().begin(), iterator), endPoint-start->first, 1);
-			iterator += endPoint-start->first;
+			auto endPoint = (i-1)->_srcOffset + (i-1)->_size;
+			file.Seek(start->_srcOffset + initialOffset);
+			file.Read(PtrAdd(map.GetData().begin(), start->_dstOffset), endPoint-start->_srcOffset, 1);
 		}
-		assert(iterator == resourceSize);
 		return result;
 	}
 
@@ -174,11 +171,8 @@ namespace RenderCore { namespace Techniques
 		{
 			std::vector<ModelScaffoldDataSource::LoadRequests> result;
 			result.reserve(loadRequests.size());
-			unsigned iterator = 0;
-			for (auto a:loadRequests) {
-				result.push_back({a._modelScaffold, iterator, a._offset, a._size});
-				iterator += a._size;
-			}
+			for (auto a:loadRequests)
+				result.push_back({a._modelScaffold, a._dstOffset, a._srcOffset, a._size});
 			std::sort(
 				result.begin(), result.end(),
 				[](const auto& lhs, const auto& rhs) {
@@ -193,15 +187,12 @@ namespace RenderCore { namespace Techniques
 
 		static std::vector<ModelScaffoldDataSource::LoadRequests> AsLoadRequests(
 			std::shared_ptr<RenderCore::Assets::ModelScaffold> modelScaffold,
-			IteratorRange<const std::pair<unsigned, unsigned>*> loadRequests)
+			IteratorRange<const LoadRequest*> loadRequests)
 		{
 			std::vector<ModelScaffoldDataSource::LoadRequests> result;
 			result.reserve(loadRequests.size());
-			unsigned iterator = 0;
-			for (auto a:loadRequests) {
-				result.push_back({modelScaffold, iterator, a.first, a.second});
-				iterator += a.second;
-			}
+			for (auto a:loadRequests)
+				result.push_back({modelScaffold, a._dstOffset, a._srcOffset, a._size});
 			// sorting by _srcOffset required by PrepareData
 			std::sort(result.begin(), result.end(), [](const auto& lhs, const auto& rhs) { return lhs._srcOffset < rhs._srcOffset; });
 			MergeSequentialRequests(result);
@@ -211,7 +202,7 @@ namespace RenderCore { namespace Techniques
 
 	BufferUploads::TransactionMarker LoadStaticResourceFullyAsync(
 		BufferUploads::IManager& bufferUploads,
-		IteratorRange<std::pair<unsigned, unsigned>*> loadRequests,
+		IteratorRange<const LoadRequest*> loadRequests,
 		unsigned resourceSize,
 		std::shared_ptr<RenderCore::Assets::ModelScaffold> modelScaffold,
 		BindFlag::BitField bindFlags,
@@ -233,7 +224,7 @@ namespace RenderCore { namespace Techniques
 
 	std::future<BufferUploads::ResourceLocator> LoadStaticResourceFullyAsync(
 		ResourceConstructionContext* constructionContext,
-		IteratorRange<std::pair<unsigned, unsigned>*> loadRequests,
+		IteratorRange<const LoadRequest*> loadRequests,
 		unsigned resourceSize,
 		std::shared_ptr<RenderCore::Assets::ModelScaffold> modelScaffold,
 		BindFlag::BitField bindFlags,

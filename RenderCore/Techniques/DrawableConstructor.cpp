@@ -308,7 +308,7 @@ namespace RenderCore { namespace Techniques
 					auto start = i;
 					while (i!=_staticLoadRequests.end() && i->_loadBuffer == start->_loadBuffer && i->_scaffoldIdx == start->_scaffoldIdx) ++i;
 
-					std::vector<std::pair<unsigned, unsigned>> localLoadRequests;
+					std::vector<Techniques::LoadRequest> localLoadRequests;
 					localLoadRequests.reserve(i-start);
 					unsigned offset = 0;
 					for (auto i2=start; i2!=i; ++i2) {
@@ -329,24 +329,23 @@ namespace RenderCore { namespace Techniques
 						// because it's sorted... so don't register the upload until we hit the last of a string of identical ones
 						if ((i2+1) == i || (i2+1)->_srcOffset != i2->_srcOffset || (i2+1)->_srcSize != i2->_srcSize) {
 							// check for overlap with the previous upload
-							assert(localLoadRequests.empty() || (localLoadRequests.back().first + localLoadRequests.back().second) <= i2->_srcOffset);
-
-							localLoadRequests.emplace_back(i2->_srcOffset, i2->_srcSize);
-							offset += i2->_srcSize;	// todo -- alignment?
+							assert(localLoadRequests.empty() || (localLoadRequests.back()._srcOffset + localLoadRequests.back()._size) <= i2->_srcOffset);
+							localLoadRequests.push_back({offset, i2->_srcOffset, i2->_srcSize});
+							offset += i2->_srcSize;
 						}
 					}
 					std::future<BufferUploads::ResourceLocator> transMarker;
 					if (start->_loadBuffer == LoadBuffer::VB) {
 						transMarker = LoadStaticResourceFullyAsync(
 							constructionContext,
-							MakeIteratorRange(localLoadRequests),
+							localLoadRequests,
 							offset, _registeredScaffolds[start->_scaffoldIdx],
 							BindFlag::VertexBuffer | (customRules._enableUnorderedAccessBinding ? BindFlag::UnorderedAccess : 0),
 							(StringMeld<128>() << "[vb] " << _registeredScaffoldNames[start->_scaffoldIdx]).AsStringSection());
 					} else {
 						transMarker = LoadStaticResourceFullyAsync(
 							constructionContext,
-							MakeIteratorRange(localLoadRequests),
+							localLoadRequests,
 							offset, _registeredScaffolds[start->_scaffoldIdx],
 							BindFlag::IndexBuffer | (customRules._enableUnorderedAccessBinding ? BindFlag::UnorderedAccess : 0),
 							(StringMeld<128>() << "[ib] " << _registeredScaffoldNames[start->_scaffoldIdx]).AsStringSection());

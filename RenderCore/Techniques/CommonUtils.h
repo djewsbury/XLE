@@ -24,9 +24,15 @@ namespace RenderCore { namespace Techniques {
 	std::shared_ptr<IResource> CreateStaticVertexBuffer(IDevice& device, IteratorRange<const void*> data);
 	std::shared_ptr<IResource> CreateStaticIndexBuffer(IDevice& device, IteratorRange<const void*> data);
 
+	struct LoadRequest
+	{
+		unsigned _dstOffset = ~0u;
+		unsigned _srcOffset = ~0u, _size = ~0u;
+	};
+
 	std::shared_ptr<IResource> LoadStaticResource(
 		IDevice& device,
-		IteratorRange<std::pair<unsigned, unsigned>*> loadRequests,
+		IteratorRange<LoadRequest*> loadRequests,
 		unsigned resourceSize,
 		::Assets::IFileInterface& file,
 		BindFlag::BitField bindFlags,
@@ -35,7 +41,7 @@ namespace RenderCore { namespace Techniques {
 	/// Both data load and resource construction is pushed to async thread
 	BufferUploads::TransactionMarker LoadStaticResourceFullyAsync(
 		BufferUploads::IManager& bufferUploads,
-		IteratorRange<std::pair<unsigned, unsigned>*> loadRequests,
+		IteratorRange<const LoadRequest*> loadRequests,
 		unsigned resourceSize,
 		std::shared_ptr<RenderCore::Assets::ModelScaffold> modelScaffold,
 		BindFlag::BitField bindFlags,
@@ -45,7 +51,7 @@ namespace RenderCore { namespace Techniques {
 	class ResourceConstructionContext;
 	std::future<BufferUploads::ResourceLocator> LoadStaticResourceFullyAsync(
 		ResourceConstructionContext* constructionContext,	// can be null
-		IteratorRange<std::pair<unsigned, unsigned>*> loadRequests,
+		IteratorRange<const LoadRequest*> loadRequests,
 		unsigned resourceSize,
 		std::shared_ptr<RenderCore::Assets::ModelScaffold> modelScaffold,
 		BindFlag::BitField bindFlags,
@@ -60,7 +66,8 @@ namespace RenderCore { namespace Techniques {
 	struct ModelScaffoldLoadRequest
 	{
 		std::shared_ptr<RenderCore::Assets::ModelScaffold> _modelScaffold;
-		unsigned _offset = ~0u, _size = ~0u;
+		unsigned _dstOffset = ~0u;
+		unsigned _srcOffset = ~0u, _size = ~0u;
 	};
 	/// Both data load is pushed to async thread, however resource construction occurs synchronously
 	std::pair<std::shared_ptr<IResource>, BufferUploads::TransactionMarker> LoadStaticResourcePartialAsync(
