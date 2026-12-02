@@ -475,8 +475,13 @@ namespace XLEMath
 	{
 		// The "velocity" value for newly created vertices will not have been updated yet; we needed
 		// to wait until all crash events were processed before we did. But
-		if (ConsiderStationary(loop))
+		if (ConsiderStationary(loop)) {
+			// remove all future events involving this loop
+			_futureEvents.erase(
+				std::remove_if(b2e(_futureEvents), [loopId=loop._loopId](auto& e) { return e._motorLoop == loopId || e._edgeLoop == loopId; }),
+				_futureEvents.end());
 			return;
+		}
 
 		auto prevPrevEdge = loop._edges.end()-2;
 		auto prevEdge = loop._edges.end()-1;
@@ -523,6 +528,23 @@ namespace XLEMath
 			prevPrevEdge = prevEdge;
 			prevEdge = edge;
 		}
+
+		// update collapsePts for all edges
+		{
+			auto prevPrevE = loop._edges.end()-2;
+			auto prevE = loop._edges.end()-1;
+			for (auto e=loop._edges.begin(); e!=loop._edges.end(); prevPrevE=prevE, prevE=e, ++e) {
+				auto& seg0 = *prevPrevE, &seg1 = *prevE, &seg2 = *e;
+				if (seg1._pendingCalculate) {
+					auto collapse = CalculateCollapseEvent<Primitive>(seg0._tail, seg1._tail, seg1._head, seg2._head, _vertices);
+					if (collapse) {
+						seg1._collapsePt = collapse.value();
+					} else {
+						seg1._collapsePt = PointAndTime<Primitive>{0,0,std::numeric_limits<Primitive>::max()};
+					}
+				}
+			}
+		}
 	}
 
 	T1(Primitive) static std::optional<Event<Primitive>> AsMotorcycleCrash(const ProtoCrashEvent<Primitive>& protoCrash, VertexId edgeTail, VertexId edgeHead, LoopId edgeLoop, VertexId motor, const WavefrontLoop<Primitive>& motorLoop)
@@ -550,16 +572,35 @@ namespace XLEMath
 		return event;
 	}
 
+	T1(Primitive) static bool RoughMotorcycleBoundingTest(const Vertex<Primitive>& motorv, const Vertex<Primitive>& segHead, const Vertex<Primitive>& segTail, Primitive mustBeAfter, Primitive mustBeBefore)
+	{
+		assert(std::isfinite(mustBeBefore) && mustBeBefore != std::numeric_limits<Primitive>::max());
+		auto motorMins = motorv.PositionAtTime(mustBeAfter - 100*GetEpsilon<Primitive>()), motorMaxs = motorv.PositionAtTime(mustBeBefore + 100*GetEpsilon<Primitive>());
+		if (motorMins[0] > motorMaxs[0]) std::swap(motorMins[0], motorMaxs[0]);
+		if (motorMins[1] > motorMaxs[1]) std::swap(motorMins[1], motorMaxs[1]);
+
+		Vector2T<Primitive> segMins, segMaxs;
+		{
+			segMins = segMaxs = segHead.PositionAtTime(mustBeAfter - 100*GetEpsilon<Primitive>());
+			auto t = segHead.PositionAtTime(mustBeBefore + 100*GetEpsilon<Primitive>());
+			segMins[0] = std::min(segMins[0], t[0]); segMins[1] = std::min(segMins[1], t[1]);
+			segMaxs[0] = std::max(segMaxs[0], t[0]); segMaxs[1] = std::max(segMaxs[1], t[1]);
+			t = segTail.PositionAtTime(mustBeAfter - 100*GetEpsilon<Primitive>());
+			segMins[0] = std::min(segMins[0], t[0]); segMins[1] = std::min(segMins[1], t[1]);
+			segMaxs[0] = std::max(segMaxs[0], t[0]); segMaxs[1] = std::max(segMaxs[1], t[1]);
+			t = segTail.PositionAtTime(mustBeBefore + 100*GetEpsilon<Primitive>());
+			segMins[0] = std::min(segMins[0], t[0]); segMins[1] = std::min(segMins[1], t[1]);
+			segMaxs[0] = std::max(segMaxs[0], t[0]); segMaxs[1] = std::max(segMaxs[1], t[1]);
+		}
+
+		auto e = GetEpsilon<Primitive>();
+		return !(motorMins[0] > (segMaxs[0] + e) || motorMaxs[0] < (segMins[0] - e) || motorMins[1] > (segMaxs[1] + e) || motorMaxs[1] < (segMins[1] - e));
+	}
+
 	T1(Primitive) void StraightSkeletonGraph<Primitive>::UpdateLoopStage2(WavefrontLoop<Primitive>& loop, bool updatedLoop, IteratorRange<const NewMotorcycle*> newMotorcycles)
 	{
-		if (ConsiderStationary(loop)) {
-			// remove all motorcycle crash events against this loop
-			if (updatedLoop) {
-				auto i = std::remove_if(b2e(_futureEvents), [loopId=loop._loopId](const Event<Primitive>& q) { return q._motorLoop == loopId || q._edgeLoop == loopId; });
-				_futureEvents.erase(i, _futureEvents.end());
-			}
+		if (ConsiderStationary(loop))
 			return;
-		}
 
 		// Calculate collapses for all of the new edges
 		bool possibleFlattenedLoop = false;
@@ -570,16 +611,6 @@ namespace XLEMath
 			auto prevE = loop._edges.end()-1;
 			for (auto e=loop._edges.begin(); e!=loop._edges.end(); prevPrevE=prevE, prevE=e, ++e) {
 				auto& seg0 = *prevPrevE, &seg1 = *prevE, &seg2 = *e;
-
-				if (seg1._pendingCalculate) {
-					auto collapse = CalculateCollapseEvent<Primitive>(seg0._tail, seg1._tail, seg1._head, seg2._head, _vertices);
-					if (collapse) {
-						seg1._collapsePt = collapse.value();
-					} else {
-						seg1._collapsePt = PointAndTime<Primitive>{0,0,std::numeric_limits<Primitive>::max()};
-					}
-				}
-
 				// If our neighbors are identical, they were probably produced in a loop merge operation. When this happens, the loop
 				// is actually zero-area, but may have bends in it (like a line with a kink). We have to be careful with these cases,
 				// because although they rarely result in collapses, they can result in motorcycle (even between two of these flat loops)
@@ -598,30 +629,25 @@ namespace XLEMath
 			// If the edge is too far, we can just skip it
 
 			Primitive mustBeAfter = std::max(motorLoop._lastEventBatchLatest, segmentLoop._lastEventBatchLatest);
-			Primitive mustBeBefore = seg1._collapsePt[2] + GetTimeEpsilon<Primitive>();
+			mustBeAfter = std::max(mustBeAfter, Primitive(0));
+			
+			// It's possible we still don't have an upper bound on the time, if the segment & both motor edges are expanding. We must set something rational,
+			// to prevent infinities and nans entering the calculations
+			// For reproducibility reasons, it's better to not use the maxInset -- but it does leave us without a good upper bound (considering expanding case)
+			Primitive mustBeBefore = mustBeAfter + Primitive(1e20);
+			if (seg1._collapsePt[2] > mustBeAfter)
+				mustBeBefore = std::min(mustBeBefore, seg1._collapsePt[2] + GetTimeEpsilon<Primitive>());
+			assert(std::isfinite(mustBeBefore) && !std::isnan(mustBeBefore));
+
+			// NOTE -- the collapse times for the edges with 'motor' are not valid upper bounds, because
+			// other actions on the motor's loop may change those edges and push the collapse events further into the future
+			// In these cases we don't recalculate the motorcycles (for example, after a vertex replace on an edge, we don't recalculate
+			// motorcycles for the other vertex)
+			// In the case of segmentLoop, we recalculate all of the motorcycles when a segment changes
 
 			const bool doBoundaryTest = true;
-			if (doBoundaryTest) {
-				auto motorMins = motorv.PositionAtTime(mustBeAfter - 100*GetEpsilon<Primitive>()), motorMaxs = motorv.PositionAtTime(mustBeBefore + 100*GetEpsilon<Primitive>());
-				if (motorMins[0] > motorMaxs[0]) std::swap(motorMins[0], motorMaxs[0]);
-				if (motorMins[1] > motorMaxs[1]) std::swap(motorMins[1], motorMaxs[1]);
-				Vector2T<Primitive> segMins, segMaxs;
-				{
-					segMins = segMaxs = _vertices[seg1._head].PositionAtTime(mustBeAfter - 100*GetEpsilon<Primitive>());
-					auto t = _vertices[seg1._head].PositionAtTime(mustBeBefore + 100*GetEpsilon<Primitive>());
-					segMins[0] = std::min(segMins[0], t[0]); segMins[1] = std::min(segMins[1], t[1]);
-					segMaxs[0] = std::max(segMaxs[0], t[0]); segMaxs[1] = std::max(segMaxs[1], t[1]);
-					t = _vertices[seg1._tail].PositionAtTime(mustBeAfter - 100*GetEpsilon<Primitive>());
-					segMins[0] = std::min(segMins[0], t[0]); segMins[1] = std::min(segMins[1], t[1]);
-					segMaxs[0] = std::max(segMaxs[0], t[0]); segMaxs[1] = std::max(segMaxs[1], t[1]);
-					t = _vertices[seg1._tail].PositionAtTime(mustBeBefore + 100*GetEpsilon<Primitive>());
-					segMins[0] = std::min(segMins[0], t[0]); segMins[1] = std::min(segMins[1], t[1]);
-					segMaxs[0] = std::max(segMaxs[0], t[0]); segMaxs[1] = std::max(segMaxs[1], t[1]);
-				}
-
-				if (motorMins[0] > segMaxs[0] || motorMaxs[0] < segMins[0] || motorMins[1] > segMaxs[1] || motorMaxs[1] < segMins[1])
-					return;
-			}
+			if (doBoundaryTest && !RoughMotorcycleBoundingTest(motorv, _vertices[seg1._head], _vertices[seg1._tail], mustBeAfter, mustBeBefore))
+				return;
 
 			std::optional<ProtoCrashEvent<Primitive>> protoCrash;
 			
@@ -638,9 +664,25 @@ namespace XLEMath
 			if (protoCrash) {
 				// We must ensure the crash is in a valid time range. It's possible to calculate a motorcycle in the past
 				// This must be rejected, because it can lead to infinite loops.
-				if (mustBeAfter < protoCrash->_pointAndTime[2] && protoCrash->_pointAndTime[2] < mustBeBefore)
+				if (mustBeAfter < protoCrash->_pointAndTime[2] && protoCrash->_pointAndTime[2] < mustBeBefore) {
+
+					#if defined(_DEBUG)
+						// We could check if the crash point is actually on the edge segment at the time of the collision. Given precision issues, we allow
+						// for a fair about of slop here.
+						auto ActuallyOnEdge = [&]() {
+							auto p_motor = motorv.PositionAtTime(protoCrash->_pointAndTime[2]);
+							auto p_edgeh = _vertices[seg1._head].PositionAtTime(protoCrash->_pointAndTime[2]);
+							auto p_edget = _vertices[seg1._tail].PositionAtTime(protoCrash->_pointAndTime[2]);
+							return Dot(p_edgeh-p_edget, p_motor-p_edgeh) < GetEpsilon<Primitive>() && Dot(p_edget-p_edgeh, p_motor-p_edget) < GetEpsilon<Primitive>();
+						};
+						bool onEdge = ActuallyOnEdge();
+						(void)onEdge;		// not using this currently
+					#endif
+
 					if (auto e = AsMotorcycleCrash(*protoCrash, seg1._tail, seg1._head, segmentLoop._loopId, motor, motorLoop))
 						newEvents.emplace_back(std::move(*e));
+
+				}
 			}
 
 		};
@@ -652,6 +694,12 @@ namespace XLEMath
 			for (auto e=loop._edges.begin(); e!=loop._edges.end(); prevPrevE=prevE, prevE=e, ++e) {
 				auto& seg0 = *prevPrevE, &seg1 = *prevE, &seg2 = *e;
 				if (seg1._pendingCalculate && updatedLoop) {
+
+					// Remove existing (stale) motorcycle events against this segment. In rare cases, motorcycle intersections that were previously considered
+					// to be within the bounds of the segment will now be outside it.
+					_futureEvents.erase(
+						std::remove_if(b2e(_futureEvents), [seg1](const auto& e) { return e._type == EventType::MotorcycleCrash && e._edgeHead == seg1._head && e._edgeTail == seg1._tail; }),
+						_futureEvents.end());
 
 					// We have to compare each motorcycle against this edge; and from there see if there's any better crash points
 					// Ie; we're comparing all new edges vs all motorcycles (except for those which we'll do a full recalculate)
@@ -785,6 +833,24 @@ namespace XLEMath
 				AddUnique(result._edgesByFace[mergedFace.first], e);
 			result._edgesByFace[mergedFace.second].clear();
 		}
+
+		#if defined(_DEBUG)
+			constexpr bool writeProcessedEvents = false;
+			if constexpr (writeProcessedEvents)
+				for (const auto& evnt:_processedEvents) {
+					std::cout << "[" << &evnt-AsPointer(_processedEvents.begin()) << "] " << (evnt._type == EventType::MotorcycleCrash ? "motor" : "collapse") << std::endl;
+					std::cout << "\t" << evnt._eventPt[0] << ", " << evnt._eventPt[1] << ", " << evnt._eventTime << std::endl;
+					if (evnt._type == EventType::MotorcycleCrash  && evnt._edgeLoop != evnt._motorLoop) {
+						std::cout << "\t[" << evnt._edgeHead << ", " << evnt._edgeTail << "] (loop " << evnt._edgeLoop << ") <- " << evnt._motor << " (loop " << evnt._motorLoop << ")" << std::endl;
+					} else if (evnt._type == EventType::MotorcycleCrash) {
+						std::cout << "\t[" << evnt._edgeHead << ", " << evnt._edgeTail << "] <- " << evnt._motor << " (all loop " << evnt._motorLoop << ")" << std::endl;
+					} else {
+						assert(evnt._type == EventType::Collapse);
+						std::cout << "\t[" << evnt._edgeHead << ", " << evnt._edgeTail << "]" << std::endl;
+					}
+				}
+		#endif
+
 		return result;
 	}
 
@@ -1731,6 +1797,24 @@ namespace XLEMath
 		crashInfo._crashSegmentHead = crashEvent._edgeHead;
 		crashInfo._originalSegmentLoop = crashEvent._edgeLoop;
 		crashInfo._originalMotorLoop = crashEvent._motorLoop;
+
+		#if defined(_DEBUG)
+			{
+				// Ensure that the calculated motor point is actually on the edge at the end of the intersection (or close)
+				auto p_edget = _vertices[crashEvent._edgeTail].PositionAtTime(crashEvent._eventTime);
+				auto p_edgeh = _vertices[crashEvent._edgeHead].PositionAtTime(crashEvent._eventTime);
+				auto p_motor = _vertices[crashEvent._motor].PositionAtTime(crashEvent._eventTime);
+				auto p3 = crashInfo._crashPtAndTime;
+				auto dir = Normalize(p_edgeh-p_edget);
+				auto p2_distToTangent = Magnitude(p_motor-p_edget-dir*Dot(p_motor-p_edget, dir));
+				auto p3_distToTangent = Magnitude(p_motor-p_edget-dir*Dot(p_motor-p_edget, dir));
+
+				auto turnAroundTest0 = Dot(p_edgeh-p_edget, p_motor-p_edgeh);
+				auto turnAroundTest1 = Dot(p_edget-p_edgeh, p_motor-p_edget);
+				assert(turnAroundTest0 < GetEpsilon<Primitive>() && turnAroundTest1 < GetEpsilon<Primitive>());
+				assert(p2_distToTangent < GetEpsilon<Primitive>() && p3_distToTangent < GetEpsilon<Primitive>());
+			}
+		#endif
 
 		crashInfo._tailSideReplacement = (unsigned)_vertices.size();
 		// assert(GetVertex(crashEvent._edgeTail)._outsideFace == GetVertex(crashEvent._edgeHead)._insideFace); -- have to check merged faces for this, also
