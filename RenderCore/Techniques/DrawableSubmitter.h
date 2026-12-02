@@ -185,7 +185,7 @@ namespace RenderCore { namespace Techniques
 	VerticesAndIndices QueueDraw(
 		DrawablesPacket& pkt,
 		size_t vertexCount, size_t vertexStride,
-		unsigned indexCount,
+		size_t indexCount, size_t indexStride,
 		PipelineAccelerator& pipelineAccelerator,
 		DescriptorSetAccelerator& prebuiltDescriptorSet,
 		const UniformsStreamInterface* uniformStreamInterface = nullptr,
@@ -217,6 +217,16 @@ namespace RenderCore { namespace Techniques
 		DescriptorSetAccelerator& prebuiltDescriptorSet,
 		const UniformsStreamInterface* uniformStreamInterface,
 		std::vector<RetainedUniformsStream>&& uniforms,			// candidate for subframe heap
+		Topology topology = Topology::TriangleList);
+
+	void QueueDrawInstanced(
+		DrawablesPacket& pkt,
+		size_t vertexCount, size_t instanceCount,
+		DrawableGeo& customGeo,
+		PipelineAccelerator& pipelineAccelerator,
+		DescriptorSetAccelerator& prebuiltDescriptorSet,
+		const UniformsStreamInterface* uniformStreamInterface = nullptr,
+		RetainedUniformsStream&& uniforms = {},
 		Topology topology = Topology::TriangleList);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////

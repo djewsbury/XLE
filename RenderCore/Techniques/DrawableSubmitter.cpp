@@ -46,7 +46,7 @@ namespace RenderCore { namespace Techniques
 
 	struct DrawableWithVertexCount : public Drawable 
 	{ 
-		unsigned _vertexCount = 0, _vertexStride = 0, _vertexStartLocation = 0, _bytesAllocated = 0;
+		unsigned _vertexCount = 0, _vertexStride = 0, _vertexStartLocation = 0, _vertexBytesAllocated = 0;
 		DEBUG_ONLY(bool _userGeo = false;)
 		RetainedUniformsStream _uniforms;
 		uint64_t _matHash = ~0ull;
@@ -223,7 +223,7 @@ namespace RenderCore { namespace Techniques
 				drawable->_descriptorSet = nullptr;
 				drawable->_vertexCount = (unsigned)vertexCount;
 				drawable->_vertexStride = vStride;
-				drawable->_bytesAllocated = (unsigned)vertexDataSize;
+				drawable->_vertexBytesAllocated = (unsigned)vertexDataSize;
 				drawable->_matHash = material._hash;
 				if (material._uniformStreamInterface) {
 					drawable->_looseUniformsInterface = ProtectLifetime(*material._uniformStreamInterface);
@@ -252,7 +252,7 @@ namespace RenderCore { namespace Techniques
 			drawable->_descriptorSet = nullptr;
 			drawable->_vertexStartLocation = (unsigned)indexOrVertexStartLocation;
 			drawable->_vertexStride = 0;
-			drawable->_bytesAllocated = 0;
+			drawable->_vertexBytesAllocated = 0;
 			DEBUG_ONLY(drawable->_userGeo = true;)
 			drawable->_matHash = material._hash;
 			if (material._uniformStreamInterface && material._uniformStreamInterface->GetHash()) {
@@ -280,7 +280,7 @@ namespace RenderCore { namespace Techniques
 			drawable->_vertexCount = (unsigned)indexOrVertexCount;
 			drawable->_vertexStartLocation = (unsigned)indexOrVertexStartLocation;
 			drawable->_vertexStride = 0;
-			drawable->_bytesAllocated = 0;
+			drawable->_vertexBytesAllocated = 0;
 			DEBUG_ONLY(drawable->_userGeo = true;)
 			drawable->_matHash = material._hash;
 			if (material._uniformStreamInterface && material._uniformStreamInterface->GetHash()) {
@@ -308,7 +308,7 @@ namespace RenderCore { namespace Techniques
 			drawable->_pipeline = &pipeline;
 			drawable->_descriptorSet = &prebuiltDescriptorSet;
 			drawable->_vertexCount = (unsigned)vertexCount;
-			drawable->_vertexStride = drawable->_bytesAllocated = 0;
+			drawable->_vertexStride = drawable->_vertexBytesAllocated = 0;
 			DEBUG_ONLY(drawable->_userGeo = true;)
 			drawable->_matHash = "do-not-combine"_h;
 			if (uniformStreamInterface) {
@@ -372,7 +372,7 @@ namespace RenderCore { namespace Techniques
 			drawable->_descriptorSet = &prebuiltDescriptorSet;
 			drawable->_vertexCount = (unsigned)vertexCount;
 			drawable->_vertexStride = (unsigned)vStride;
-			drawable->_bytesAllocated = (unsigned)vertexDataSize;
+			drawable->_vertexBytesAllocated = (unsigned)vertexDataSize;
 			drawable->_matHash = "do-not-combine"_h;
 			if (uniformStreamInterface) {
 				drawable->_looseUniformsInterface = ProtectLifetime(*uniformStreamInterface);
@@ -418,7 +418,7 @@ namespace RenderCore { namespace Techniques
 			drawable->_descriptorSet = &prebuiltDescriptorSet;
 			drawable->_vertexCount = (unsigned)indexCount;
 			drawable->_vertexStride = (unsigned)vStride;
-			drawable->_bytesAllocated = (unsigned)vertexDataSize;
+			drawable->_vertexBytesAllocated = (unsigned)vertexDataSize;
 			drawable->_matHash = "do-not-combine"_h;
 			if (uniformStreamInterface) {
 				drawable->_looseUniformsInterface = ProtectLifetime(*uniformStreamInterface);
@@ -446,17 +446,17 @@ namespace RenderCore { namespace Techniques
 				// no update necessary			
 			} else if (offsetPlusNewCount > _lastQueuedDrawable->_vertexCount) {
 				size_t allocationRequired = offsetPlusNewCount * _lastQueuedDrawable->_vertexStride;
-				if (allocationRequired <= _lastQueuedDrawable->_bytesAllocated) {
+				if (allocationRequired <= _lastQueuedDrawable->_vertexBytesAllocated) {
 					_lastQueuedDrawable->_vertexCount = (unsigned)offsetPlusNewCount;
 				} else {
-					auto extraStorage = _workingPkt.AllocateStorage(DrawablesPacket::Storage::Vertex, allocationRequired-_lastQueuedDrawable->_bytesAllocated);
+					auto extraStorage = _workingPkt.AllocateStorage(DrawablesPacket::Storage::Vertex, allocationRequired-_lastQueuedDrawable->_vertexBytesAllocated);
 					if (_lastQueuedDrawable->_geo->_vertexStreamCount == 0) {
 						const_cast<DrawableGeo*>(_lastQueuedDrawable->_geo)->_vertexStreams[0]._vbOffset = extraStorage._startOffset;
 						const_cast<DrawableGeo*>(_lastQueuedDrawable->_geo)->_vertexStreams[0]._type = DrawableGeo::StreamType::PacketStorage;
 						const_cast<DrawableGeo*>(_lastQueuedDrawable->_geo)->_vertexStreamCount = 1;
 					}
-					assert(_lastQueuedDrawable->_geo->_vertexStreams[0]._vbOffset + _lastQueuedDrawable->_bytesAllocated == extraStorage._startOffset);
-					_lastQueuedDrawable->_bytesAllocated = (unsigned)allocationRequired;
+					assert(_lastQueuedDrawable->_geo->_vertexStreams[0]._vbOffset + _lastQueuedDrawable->_vertexBytesAllocated == extraStorage._startOffset);
+					_lastQueuedDrawable->_vertexBytesAllocated = (unsigned)allocationRequired;
 					_lastQueuedDrawable->_vertexCount = (unsigned)offsetPlusNewCount;
 				}
 			} else {
@@ -663,7 +663,7 @@ namespace RenderCore { namespace Techniques
 		drawable->_descriptorSet = &prebuiltDescriptorSet;
 		drawable->_vertexCount = (unsigned)vertexCount;
 		drawable->_vertexStride = (unsigned)vStride;
-		drawable->_bytesAllocated = (unsigned)vertexDataSize;
+		drawable->_vertexBytesAllocated = (unsigned)vertexDataSize;
 		drawable->_deformInstanceIdx = 0;
 		drawable->_matHash = "do-not-combine"_h;
 		if (uniformStreamInterface) {
@@ -676,27 +676,26 @@ namespace RenderCore { namespace Techniques
 	VerticesAndIndices QueueDraw(
 		DrawablesPacket& pkt,
 		size_t vertexCount, size_t vStride,
-		unsigned indexCount,
+		size_t indexCount, size_t indexStride,
 		PipelineAccelerator& pipeline,
 		DescriptorSetAccelerator& prebuiltDescriptorSet,
 		const UniformsStreamInterface* uniformStreamInterface,
 		RetainedUniformsStream&& uniforms,
 		Topology topology)
 	{
-		auto vertexDataSize = vertexCount * vStride;
-		assert(indexCount);
+		assert(indexCount && indexStride);
 
 		auto* drawable = pkt._drawables.Allocate<DrawableWithVertexCount>();
 		drawable->_drawFn = &DrawableWithVertexCount::IndexedExecuteFn;
 		auto* geo = pkt.CreateTemporaryGeo();
 		DrawablesPacket::AllocateStorageResult vertexStorage;
-		if (vertexDataSize) {
-			vertexStorage = pkt.AllocateStorage(DrawablesPacket::Storage::Vertex, vertexDataSize);
+		if (vertexCount * vStride) {
+			vertexStorage = pkt.AllocateStorage(DrawablesPacket::Storage::Vertex, vertexCount * vStride);
 			geo->_vertexStreams[0]._type = DrawableGeo::StreamType::PacketStorage;
 			geo->_vertexStreams[0]._vbOffset = vertexStorage._startOffset;
 			geo->_vertexStreamCount = 1;
 		}
-		auto indexStorage = pkt.AllocateStorage(DrawablesPacket::Storage::Index, indexCount*sizeof(uint16_t));
+		auto indexStorage = pkt.AllocateStorage(DrawablesPacket::Storage::Index, indexCount*indexStride);
 		geo->_ibStreamType = DrawableGeo::StreamType::PacketStorage;
 		geo->_ibOffset = indexStorage._startOffset;
 		geo->_ibFormat = Format::R16_UINT;
@@ -706,7 +705,7 @@ namespace RenderCore { namespace Techniques
 		drawable->_descriptorSet = &prebuiltDescriptorSet;
 		drawable->_vertexCount = (unsigned)indexCount;
 		drawable->_vertexStride = (unsigned)vStride;
-		drawable->_bytesAllocated = (unsigned)vertexDataSize;
+		drawable->_vertexBytesAllocated = unsigned(vertexCount * vStride);
 		drawable->_deformInstanceIdx = 0;
 		drawable->_matHash = "do-not-combine"_h;
 		if (uniformStreamInterface) {
@@ -770,7 +769,7 @@ namespace RenderCore { namespace Techniques
 		drawable->_pipeline = &pipeline;
 		drawable->_descriptorSet = &prebuiltDescriptorSet;
 		drawable->_vertexCount = (unsigned)vertexCount;
-		drawable->_vertexStride = drawable->_bytesAllocated = 0;
+		drawable->_vertexStride = drawable->_vertexBytesAllocated = 0;
 		drawable->_deformInstanceIdx = 0;
 		DEBUG_ONLY(drawable->_userGeo = true;)
 		drawable->_matHash = "do-not-combine"_h;
@@ -799,6 +798,33 @@ namespace RenderCore { namespace Techniques
 		drawable->_vertexCount = (unsigned)vertexCount;
 		drawable->_vertexStride = drawable->_bytesAllocated = 0;
 		drawable->_deformInstanceIdx = 0;
+		DEBUG_ONLY(drawable->_userGeo = true;)
+		drawable->_matHash = "do-not-combine"_h;
+		if (uniformStreamInterface) {
+			drawable->_looseUniformsInterface = uniformStreamInterface;		// note lifetime must be preserved by the caller
+			drawable->_uniforms = std::move(uniforms);
+		}
+	}
+
+	void QueueDrawInstanced(
+		DrawablesPacket& pkt,
+		size_t vertexCount, size_t instanceCount,
+		DrawableGeo& customGeo,
+		PipelineAccelerator& pipeline,
+		DescriptorSetAccelerator& prebuiltDescriptorSet,
+		const UniformsStreamInterface* uniformStreamInterface,
+		RetainedUniformsStream&& uniforms,
+		Topology topology)
+	{
+		bool indexed = customGeo._ibFormat != Format(0);
+		auto* drawable = pkt._drawables.Allocate<DrawableWithInstanceAndVertexCount>();
+		drawable->_drawFn = indexed ? &DrawableWithInstanceAndVertexCount::IndexedExecuteFn : &DrawableWithInstanceAndVertexCount::ExecuteFn;
+		drawable->_geo = &customGeo;
+		drawable->_pipeline = &pipeline;
+		drawable->_descriptorSet = &prebuiltDescriptorSet;
+		drawable->_vertexCount = (unsigned)vertexCount;
+		drawable->_vertexStride = drawable->_bytesAllocated = 0;
+		drawable->_instanceCount = instanceCount;
 		DEBUG_ONLY(drawable->_userGeo = true;)
 		drawable->_matHash = "do-not-combine"_h;
 		if (uniformStreamInterface) {
