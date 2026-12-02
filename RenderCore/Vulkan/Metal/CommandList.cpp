@@ -278,7 +278,7 @@ namespace RenderCore { namespace Metal_Vulkan
 				factoryi = std::lower_bound(factoryi, factory._resourcesVisibleToQueue.end(), *searchi);
 
 				if (factoryi == factory._resourcesVisibleToQueue.end() || *factoryi != *searchi)
-					Throw(std::runtime_error("Attempting to use resource that hasn't been made visible. Ensure that all used resources have had Metal::CompleteInitialization() called on them"));
+					Throw(std::runtime_error("Attempting to use resource that hasn't been made visible (" + std::to_string(*searchi) + "). Ensure that all used resources have had Metal::CompleteInitialization() called on them"));
 
 				++searchi;
 			}

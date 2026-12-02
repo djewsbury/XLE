@@ -203,7 +203,7 @@ namespace RenderCore { namespace Techniques
 				if (deformerBinding) request._deformerBinding = *deformerBinding;
 
 				if (!request._rawGeometry || !request._rawGeometry->_ib._size)
-					return 0u;
+					return ~0u;
 
 				// look for an identical existing request
 				for (unsigned c=0; c<_geoRequests.size(); ++c)

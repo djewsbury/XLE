@@ -37,7 +37,10 @@ namespace RenderCore { namespace Assets { namespace GeoProc
 		struct DrawCallDesc
 		{
 			unsigned    _firstIndex = ~0u, _indexCount = ~0u;
-			Topology	_topology = Topology(0);
+			Topology	_topology = Topology::TriangleList;
+
+			DrawCallDesc() = default;
+			DrawCallDesc(unsigned firstIndex, unsigned indexCount, Topology topology=Topology::TriangleList) : _firstIndex(firstIndex), _indexCount(indexCount), _topology(topology) {}
 		};
 		
 		class GeometryBlock
