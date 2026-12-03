@@ -208,6 +208,11 @@ namespace RenderCore { namespace Techniques
 		{
 			assert(SplitSemanticAndIdx(semantic).first.size() == semantic.size());
 
+			if (std::find_if(b2e(_signature.GetParameters()),
+					[semantic, semanticIdx](const auto& q) { auto s = SplitSemanticAndIdx(q._semantic); return XlEqString(s.first, semantic) && s.second == semanticIdx && q._direction == GraphLanguage::ParameterDirection::Out; } 
+				) != _signature.GetParameters().end())
+				return;		// already have an output for this semantic
+
 			auto semanticAndIdx = SemanticAndIdx(semantic, semanticIdx);
 			auto newName = Concatenate("out_", semantic, "_gen_", std::to_string(_nextWorkingAttributeIdx++));
 			_signature.AddParameter({SerializableString{b2e(type)}, newName, GraphLanguage::ParameterDirection::Out, semanticAndIdx});
@@ -1053,6 +1058,12 @@ void WriteBarycentricCoords(
 
 				gsEntryAttributes = arranger.RebuildInputAttributes();
 				gsSteps = std::move(arranger._steps);
+
+				// In the GS case, the semantic index is often used to represents the vertex index; so there can be some ambiguity, unless
+				// we remove input attributes other than semantic idx == 0
+				gsEntryAttributes.erase(
+					std::remove_if(b2e(gsEntryAttributes), [](const auto &a) { return a._semanticIdx != 0; }),
+					gsEntryAttributes.end());
 			}
 
 			{
@@ -1284,11 +1295,18 @@ void WriteBarycentricCoords(
 
 				gsEntryAttributes = arranger.RebuildInputAttributes();
 				gsSteps = std::move(arranger._steps);
+
+				// In the GS case, the semantic index is often used to represents the vertex index; so there can be some ambiguity, unless
+				// we remove input attributes other than semantic idx == 0
+				gsEntryAttributes.erase(
+					std::remove_if(b2e(gsEntryAttributes), [](const auto &a) { return a._semanticIdx != 0; }),
+					gsEntryAttributes.end());
 			}
 
 			{
 				Internal::FragmentArranger arranger;
 				for (auto& a:psEntryAttributes) arranger.AddFragmentOutput(a);
+				for (auto& a:gsEntryAttributes) arranger.AddFragmentOutput(a);
 
 				for (unsigned ep=0; ep<patches.size(); ++ep)
 					if (patches[ep]._implementsHash == "SV_AutoVS"_h) {
@@ -1334,6 +1352,14 @@ void WriteBarycentricCoords(
 					writerHelper.WriteCall(step._name, *step._signature);
 
 			for (const auto& a:psEntryAttributes) {
+				if (XlBeginsWith(a._semantic, "SV_") && !XlEqString(a._semantic, "SV_Position")) continue;
+
+				// If the writer helper never actually got anything for this semantic, it will not become an output
+				if (writerHelper.HasAttributeFor(a._semantic, a._semanticIdx))
+					writerHelper.WriteOutputParameter(a._semantic, a._semanticIdx, a._type);	// early cast to type expected by gs
+			}
+
+			for (const auto& a:gsEntryAttributes) {
 				if (XlBeginsWith(a._semantic, "SV_") && !XlEqString(a._semantic, "SV_Position")) continue;
 
 				// If the writer helper never actually got anything for this semantic, it will not become an output
