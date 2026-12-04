@@ -8,6 +8,7 @@
 #include "../Core/Exceptions.h"
 #include <cmath>
 #include <optional>
+#include <iomanip>
 
 namespace XLEMath
 {
@@ -2172,8 +2173,24 @@ namespace XLEMath
 
 	T1(Primitive) StraightSkeleton<Primitive> StraightSkeletonCalculator<Primitive>::Calculate(Primitive maxInset)
 	{
-		// Note that CalculateSkeleton is destructive -- we can't call it again later, or change the loop after beginning it
-		return _graph->CalculateSkeleton(maxInset);
+		TRY {
+			// Note that CalculateSkeleton is destructive -- we can't call it again later, or change the loop after beginning it
+			return _graph->CalculateSkeleton(maxInset);
+		} CATCH(...) {
+			#if defined(_DEBUG)
+				std::cout << "Error while calculating straight skeleton:" << std::endl;
+				std::vector<unsigned> result;
+				AsVertexLoopsDirected(result, _graph->_originalBoundaryEdges);
+				for (auto i=result.begin(); i!=result.end();) {
+					auto range = mir(i+1, i+1+(*i)); i+=1+(*i);
+					std::cout << "Float2 loop[] {" << std::endl;
+					for (auto pt:range) 
+						std::cout << "\tFloat2{" << std::setprecision(std::numeric_limits<float>::max_digits10) << _graph->_vertices[pt]._anchor0[0] << ", " << std::setprecision(std::numeric_limits<float>::max_digits10) << _graph->_vertices[pt]._anchor0[1] << "}," << std::endl;
+					std::cout << "};" << std::endl;
+				}
+			#endif
+			throw;
+		} CATCH_END
 	}
 
 	T1(Primitive) StraightSkeletonCalculator<Primitive>::StraightSkeletonCalculator()

@@ -1503,6 +1503,17 @@ namespace UnitTests
 			Float2 { -5.5400009155273438, 11.400001525878906 }
 		};
 
+		// collapse & motorcycle that happen close enough together that they create precision errors
+		Float2 commonDifficultMotorcycleCase[] {
+			Float2{202.661209, 98.6708221},
+			Float2{201.06282, 100.222466},
+			Float2{199.010834, 101.76152},
+			Float2{198.116257, 100.741447},
+			Float2{204.672852, 94.3766556},
+			Float2{205.100464, 96.3029175},
+			Float2{209.926529, 99.2812271},
+		};
+
 		REQUIRE(ValidatePolygonLoop<float>(eagle) == true);
 		REQUIRE(ValidatePolygonLoop<float>(dancingMan) == true);
 		REQUIRE(ValidatePolygonLoop<float>(secretaryBird) == true);
@@ -1624,6 +1635,7 @@ namespace UnitTests
 			tester->_inputs.emplace_back(std::vector<Float2>(eagleFlight, &eagleFlight[dimof(eagleFlight)]));
 			tester->_inputs.emplace_back(std::vector<Float2>(ninja, &ninja[dimof(ninja)]));
 			tester->_inputs.emplace_back(std::vector<Float2>(difficultMotorcycle, &difficultMotorcycle[dimof(difficultMotorcycle)]));
+			tester->_inputs.emplace_back(std::vector<Float2>(commonDifficultMotorcycleCase, &commonDifficultMotorcycleCase[dimof(commonDifficultMotorcycleCase)]));
 			tester->_inputs.emplace_back(std::vector<Float2>(difficultSquigglyLoop, &difficultSquigglyLoop[dimof(difficultSquigglyLoop)]));
 			tester->_inputs.emplace_back(std::vector<Float2>(multiLobeShape, &multiLobeShape[dimof(multiLobeShape)]));
 
