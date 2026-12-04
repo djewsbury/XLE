@@ -865,7 +865,8 @@ namespace Assets
 			// and the mounted path of the directory... But it should just ultimately come down to stripping off
 			// any path components from the filename
 			auto& fs = _helper->_pimpl->_fileSystems[_helper->_pimpl->_files[_idx]._filesystemIndex];
-			auto fsMountedPath = Concatenate(MainFileSystem::GetMountPoint(fs._fsId), "/", fs._internalPoint);
+			auto mtPnt = MainFileSystem::GetMountPoint(fs._fsId);
+			auto fsMountedPath = mtPnt.empty() ? fs._internalPoint : Concatenate(mtPnt, "/", fs._internalPoint);
 			auto fsPath = MakeSplitPath(fsMountedPath);
 			auto test = MakeRelativePath(fsPath, MakeSplitPath(_helper->_pimpl->_files[_idx]._desc._mountedName));
 			assert(XlEqString(MakeFileNameSplitter(_helper->_pimpl->_files[_idx]._desc._mountedName).FileAndExtension(), test));
