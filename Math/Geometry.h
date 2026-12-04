@@ -301,7 +301,7 @@ namespace XLEMath
         ////////////////////////////////////////////////////////////////////////////////////////////////
 
 	template<typename Primitive>
-		static std::pair<Primitive, Primitive> TwoProductFMA(Primitive a, Primitive b)
+		inline std::pair<Primitive, Primitive> TwoProductFMA(Primitive a, Primitive b)
 	{
 		// Note that we have to be a little careful of compiler optimization here, since we're
 		// generating equations that should result in 0 (assuming infinite precision)
@@ -315,7 +315,7 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static std::pair<Primitive, Primitive> TwoSum(Primitive a, Primitive b)
+		inline std::pair<Primitive, Primitive> TwoSum(Primitive a, Primitive b)
 	{
 		// Note that we have to be a little careful of compiler optimization here, since we're
 		// generating equations that should result in 0 (assuming infinite precision)
@@ -326,7 +326,7 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static std::pair<Primitive, Primitive> Dot_Accurate(const Vector3T<Primitive>& lhs, const Vector3T<Primitive>& rhs)
+		inline std::pair<Primitive, Primitive> Dot_Accurate(const Vector3T<Primitive>& lhs, const Vector3T<Primitive>& rhs)
 	{
 		// Using Ogita, Rump & Osihi's method for higher precision dot product calculation
 		// 	https://www.researchgate.net/publication/220411325_Accurate_Sum_and_Dot_Product
@@ -352,7 +352,7 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static std::pair<Primitive, Primitive> Dot_Accurate(const Vector2T<Primitive>& lhs, const Vector2T<Primitive>& rhs)
+		inline std::pair<Primitive, Primitive> Dot_Accurate(const Vector2T<Primitive>& lhs, const Vector2T<Primitive>& rhs)
 	{
 		Primitive p, s;
 		std::tie(p, s) = TwoProductFMA(lhs[0], rhs[0]);
@@ -367,7 +367,7 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static Vector3T<Primitive> Cross_Accurate(const Vector3T<Primitive>& lhs, const Vector3T<Primitive>& rhs)
+		inline Vector3T<Primitive> Cross_Accurate(const Vector3T<Primitive>& lhs, const Vector3T<Primitive>& rhs)
 	{
 		// Let's follow the logic in Dot_Accurate and create an equivalent algorithm
 		// assuming the subtraction is well behaved, we get a little more accuracy using TwoProductFMA
@@ -388,7 +388,7 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static Vector4T<Primitive> PlaneFit_Accurate(const Vector3T<Primitive>& pt0, const Vector3T<Primitive>& pt1, const Vector3T<Primitive>& pt2)
+		inline Vector4T<Primitive> PlaneFit_Accurate(const Vector3T<Primitive>& pt0, const Vector3T<Primitive>& pt1, const Vector3T<Primitive>& pt2)
 	{
 		// Let's follow the logic in Dot_Accurate and create an equivalent algorithm
 		// though I haven't proven this is more accurate
@@ -422,7 +422,7 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static Vector4T<Primitive> PlaneFit_AccurateNoNormalize(const Vector3T<Primitive>& pt0, const Vector3T<Primitive>& pt1, const Vector3T<Primitive>& pt2)
+		inline Vector4T<Primitive> PlaneFit_AccurateNoNormalize(const Vector3T<Primitive>& pt0, const Vector3T<Primitive>& pt1, const Vector3T<Primitive>& pt2)
 	{
 		// Let's follow the logic in Dot_Accurate and create an equivalent algorithm
 		// though I haven't proven this is more accurate
@@ -454,7 +454,7 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static Primitive SignedDistance_Accurate(const Vector3T<Primitive>& pt, const Vector4T<Primitive>& plane)
+		inline Primitive SignedDistance_Accurate(const Vector3T<Primitive>& pt, const Vector4T<Primitive>& plane)
 	{
 		// See Dot_Accurate for more details
 		Primitive p, s, q;
@@ -464,7 +464,7 @@ namespace XLEMath
 		return p + s;
 	}
 
-	static Float3 Normalize_Accurate(Float3 input)
+	inline Float3 Normalize_Accurate(Float3 input)
 	{
 		auto magSq = Dot_Accurate(input, input);
 		#if defined(HAS_SSE_INSTRUCTIONS)
@@ -479,27 +479,27 @@ namespace XLEMath
 		#endif
 	}
 
-	static Vector3T<double> Normalize_Accurate(Vector3T<double> input)
+	inline Vector3T<double> Normalize_Accurate(Vector3T<double> input)
 	{
 		auto magSq = Dot_Accurate(input, input);
 		return input / std::sqrt(magSq.first + magSq.second);
 	}
 
 	template<typename Primitive>
-		static Primitive Magnitude_Accurate(Vector3T<Primitive> input)
+		inline Primitive Magnitude_Accurate(Vector3T<Primitive> input)
 	{
 		auto magSq = Dot_Accurate(input, input);
 		return std::sqrt(magSq.first + magSq.second);
 	}
 
 	template<typename Primitive>
-		static Primitive MagnitudeSquared_Accurate(Vector3T<Primitive> input)
+		inline Primitive MagnitudeSquared_Accurate(Vector3T<Primitive> input)
 	{
 		auto magSq = Dot_Accurate(input, input);
 		return magSq.first + magSq.second;
 	}
 
-	static Float2 Normalize_Accurate(Float2 input)
+	inline Float2 Normalize_Accurate(Float2 input)
 	{
 		auto magSq = Dot_Accurate(input, input);
 		#if defined(HAS_SSE_INSTRUCTIONS)
@@ -514,28 +514,28 @@ namespace XLEMath
 		#endif
 	}
 
-	static Vector2T<double> Normalize_Accurate(Vector2T<double> input)
+	inline Vector2T<double> Normalize_Accurate(Vector2T<double> input)
 	{
 		auto magSq = Dot_Accurate(input, input);
 		return input / std::sqrt(magSq.first + magSq.second);
 	}
 
 	template<typename Primitive>
-		static Primitive Magnitude_Accurate(Vector2T<Primitive> input)
+		inline Primitive Magnitude_Accurate(Vector2T<Primitive> input)
 	{
 		auto magSq = Dot_Accurate(input, input);
 		return std::sqrt(magSq.first + magSq.second);
 	}
 
 	template<typename Primitive>
-		static Primitive MagnitudeSquared_Accurate(Vector2T<Primitive> input)
+		inline Primitive MagnitudeSquared_Accurate(Vector2T<Primitive> input)
 	{
 		auto magSq = Dot_Accurate(input, input);
 		return magSq.first + magSq.second;
 	}
 
 	template<typename Primitive>
-		static Vector3T<Primitive> LinearInterpolate_Accurate(const Vector3T<Primitive>& lhs, const Vector3T<Primitive>& rhs, Primitive alpha)
+		inline Vector3T<Primitive> LinearInterpolate_Accurate(const Vector3T<Primitive>& lhs, const Vector3T<Primitive>& rhs, Primitive alpha)
 	{
 		// using the same principle as Dot_Accurate, let's improve this interpolate function
 		// this is a good candidate for SIMD instructions
@@ -567,7 +567,7 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static Primitive TriangleArea_Accurate(const Vector3T<Primitive>& pt0, const Vector3T<Primitive>& pt1, const Vector3T<Primitive>& pt2)
+		inline Primitive TriangleArea_Accurate(const Vector3T<Primitive>& pt0, const Vector3T<Primitive>& pt1, const Vector3T<Primitive>& pt2)
 	{
 		Primitive l0 = MagnitudeSquared(pt1 - pt0), l1 = MagnitudeSquared(pt2 - pt1), l2 = MagnitudeSquared(pt0 - pt2);
 		Vector3T<Primitive> cross;
@@ -584,13 +584,13 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		static Primitive PolygonArea(IteratorRange<const Vector2T<Primitive>*> pts)
+		inline Primitive PolygonArea(IteratorRange<const Vector2T<Primitive>*> pts)
 	{
 		// Calculates area of a "simple polygon" -- ie, no self intersections or holes
 		// We're returning the unsigned area
 		// see https://en.wikipedia.org/wiki/Shoelace_formula
 		if (pts.empty()) return 0;
-		float totalSignedArea = 0;
+		Primitive totalSignedArea = 0;
 		auto lastIndex = pts.size()-1;
 		for (unsigned c=0; c<pts.size(); ++c) {
 			auto v1 = pts[lastIndex];
@@ -598,7 +598,46 @@ namespace XLEMath
 			totalSignedArea += (v1[0] * v2[1]) - (v2[0] * v1[1]);
 			lastIndex = c;
 		}
-		return std::abs(totalSignedArea) / 2.f;
+		return std::abs(totalSignedArea) / Primitive(2);
+	}
+
+	template<typename Primitive>
+		inline Primitive SignedPolygonArea(IteratorRange<const Vector2T<Primitive>*> pts)
+	{
+		// Calculates area of a "simple polygon" -- ie, no self intersections or holes
+		// We're returning the unsigned area
+		// see https://en.wikipedia.org/wiki/Shoelace_formula
+		//
+		// Returns positive if the input is counterclockwise, when imagining a "Y up" coordinate scheme
+		// ^ +Y 
+		// |				--> (counterclockwise gives positive area)
+		// | ------> +X
+		if (pts.empty()) return 0;
+		Primitive totalSignedArea = 0;
+		auto lastIndex = pts.size()-1;
+		for (unsigned c=0; c<pts.size(); ++c) {
+			auto v1 = pts[lastIndex];
+			auto v2 = pts[c];
+			totalSignedArea += (v1[0] * v2[1]) - (v2[0] * v1[1]);
+			lastIndex = c;
+		}
+		return totalSignedArea / Primitive(2);
+	}
+
+	template<typename Primitive>
+		inline bool PointInPolygon(Float2 pt, IteratorRange<const Vector2T<Primitive>*> polygon)
+	{
+		if (polygon.size() < 3) return false;
+		bool inside = false;
+		for (size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+			const Float2 a = polygon[i], b = polygon[j];
+			if ((a[1] > pt[1]) != (b[1] > pt[1])) {
+				const float t = (pt[1] - a[1]) / (b[1] - a[1]);
+				if (pt[0] < a[0] + t * (b[0] - a[0]))
+					inside = !inside;
+			}
+		}
+		return inside;
 	}
 
 	void ConvexPolygonToTriangles(
