@@ -189,6 +189,44 @@ namespace XLEMath
 		PointAndTime<Primitive> _pointAndTime;
 	};
 
+
+	T1(Primitive) static std::optional<ProtoCrashEvent<Primitive>> ClassifyCrashEvent(
+		const Vertex<Primitive>& edgeHead,
+		const Vertex<Primitive>& edgeTail,
+		Vector3T<Primitive> pointAndTime)
+	{
+		// We have to test to ensure that the intersection point is actually lying within
+		// the edge segment (we only know currently that it is colinear)
+		auto p0 = edgeHead.PositionAtTime(pointAndTime[2]);
+		auto p1 = edgeTail.PositionAtTime(pointAndTime[2]);
+		auto p2 = Truncate(pointAndTime);
+		auto epsilon = GetEpsilon<Primitive>();
+
+		auto edgeMagSq = MagnitudeSquared(p1-p0);
+		if (edgeMagSq < epsilon * epsilon)		// edge is collapsed at this point
+			return {};
+
+		// There might be a problem here if the edge has collapsed before the collision time-- we can still find a motor cycle collision
+		// briefly after the collapse
+
+		auto d0 = Dot(p1-p0, p2-p0);			// distance from p0 (projected onto edge) = d0 / Magnitude(p1-p0)
+		auto d1 = Dot(p0-p1, p2-p1);			// distance from p1 (projected onto edge) = d1 / Magnitude(p1-p0)
+		auto d0Sq = std::copysign(d0*d0, d0);
+		auto d1Sq = std::copysign(d1*d1, d1);
+
+		// Give a little additional tolerance for determining if it is a vertex to vertex motor. This can reduce the number
+		// of vertices generated and sometimes prevents short edges. BuildCrashEvent_Simultaneous may find these cases more
+		// accurately. We could also scale epsilon based on the the time passed from the edge and motor anchors
+		const Primitive additionalSlop = 4;
+		Primitive eSq = additionalSlop * epsilon * epsilon * edgeMagSq;
+		if (d0Sq < -eSq || d1Sq < -eSq)
+			return {};
+
+		if (d0Sq < eSq) 		return ProtoCrashEvent<Primitive> { ProtoCrashEvent<Primitive>::Type::Head, pointAndTime };
+		else if (d1Sq < eSq) 	return ProtoCrashEvent<Primitive> { ProtoCrashEvent<Primitive>::Type::Tail, pointAndTime };
+		else 					return ProtoCrashEvent<Primitive> { ProtoCrashEvent<Primitive>::Type::Middle, pointAndTime };
+	}
+
 	T1(Primitive) static std::optional<ProtoCrashEvent<Primitive>> BuildCrashEvent_SimultaneousV(
 		VertexSet<Primitive> vertices,
 		VertexId edgeHeadId, VertexId edgeTailId,
@@ -215,35 +253,7 @@ namespace XLEMath
 		// different loops with a shared point won't work.
 		if (pointAndTime[2] < epsilon) return {};
 
-		// We have to test to ensure that the intersection point is actually lying within
-		// the edge segment (we only know currently that it is colinear)
-		p0 = edgeHead.PositionAtTime(pointAndTime[2]);
-		p1 = edgeTail.PositionAtTime(pointAndTime[2]);
-		p2 = Truncate(pointAndTime);
-
-		auto edgeMagSq = MagnitudeSquared(p1-p0);
-		if (edgeMagSq < epsilon * epsilon)		// edge is collapsed at this point
-			return {};
-
-		// There might be a problem here if the edge has collapsed before the collision time-- we can still find a motor cycle collision
-		// briefly after the collapse
-
-		auto d0 = Dot(p1-p0, p2-p0);			// distance from p0 (projected onto edge) = d0 / Magnitude(p1-p0)
-		auto d1 = Dot(p0-p1, p2-p1);			// distance from p1 (projected onto edge) = d1 / Magnitude(p1-p0)
-		auto d0Sq = std::copysign(d0*d0, d0);
-		auto d1Sq = std::copysign(d1*d1, d1);
-
-		// Give a little additional tolerance for determining if it is a vertex to vertex motor. This can reduce the number
-		// of vertices generated and sometimes prevents short edges. BuildCrashEvent_Simultaneous may find these cases more
-		// accurately. We could also scale epsilon based on the the time passed from the edge and motor anchors
-		const Primitive additionalSlop = 4;
-		Primitive eSq = additionalSlop * epsilon * epsilon * edgeMagSq;
-		if (d0Sq < -eSq || d1Sq < -eSq)
-			return {};
-
-		if (d0Sq < eSq) 		return ProtoCrashEvent<Primitive> { ProtoCrashEvent<Primitive>::Type::Head, pointAndTime };
-		else if (d1Sq < eSq) 	return ProtoCrashEvent<Primitive> { ProtoCrashEvent<Primitive>::Type::Tail, pointAndTime };
-		else 					return ProtoCrashEvent<Primitive> { ProtoCrashEvent<Primitive>::Type::Middle, pointAndTime };
+		return ClassifyCrashEvent(edgeHead, edgeTail, pointAndTime);
 	}
 
 	T1(Primitive) static std::optional<ProtoCrashEvent<Primitive>> BuildCrashEvent_Simultaneous(
@@ -697,9 +707,15 @@ namespace XLEMath
 
 					// Remove existing (stale) motorcycle events against this segment. In rare cases, motorcycle intersections that were previously considered
 					// to be within the bounds of the segment will now be outside it.
+					// We have to try to retain the events, if possible. Sometimes when two events are just outside of the event window, the second
+					// event will be recalculated to occur before the first (and this causes it to never happen). So we need to retain the second, because
+					// this record is effectively telling us the event needs to happen, and it has not be processed yet.
 					_futureEvents.erase(
-						std::remove_if(b2e(_futureEvents), [seg1](const auto& e) { return e._type == EventType::MotorcycleCrash && e._edgeHead == seg1._head && e._edgeTail == seg1._tail; }),
-						_futureEvents.end());
+						std::remove_if(b2e(_futureEvents), [seg1, this](const auto& e) { 
+							if (e._type != EventType::MotorcycleCrash || e._edgeHead != seg1._head || e._edgeTail != seg1._tail) return false;
+							// remove if we fail an attempt to re-classify this event
+							return !ClassifyCrashEvent(GetVertex(e._edgeHead), GetVertex(e._edgeTail), Expand(e._eventPt, e._eventTime));
+						}), _futureEvents.end());
 
 					// We have to compare each motorcycle against this edge; and from there see if there's any better crash points
 					// Ie; we're comparing all new edges vs all motorcycles (except for those which we'll do a full recalculate)
