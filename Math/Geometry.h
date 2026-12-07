@@ -625,14 +625,14 @@ namespace XLEMath
 	}
 
 	template<typename Primitive>
-		inline bool PointInPolygon(Float2 pt, IteratorRange<const Vector2T<Primitive>*> polygon)
+		inline bool PointInPolygon(Vector2T<Primitive> pt, IteratorRange<const Vector2T<Primitive>*> polygon)
 	{
 		if (polygon.size() < 3) return false;
 		bool inside = false;
 		for (size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
-			const Float2 a = polygon[i], b = polygon[j];
+			auto a = polygon[i], b = polygon[j];
 			if ((a[1] > pt[1]) != (b[1] > pt[1])) {
-				const float t = (pt[1] - a[1]) / (b[1] - a[1]);
+				auto t = (pt[1] - a[1]) / (b[1] - a[1]);
 				if (pt[0] < a[0] + t * (b[0] - a[0]))
 					inside = !inside;
 			}
