@@ -869,8 +869,7 @@ namespace XLEMath
 		// Note that in vertex loop order we want to go from tail to head (which is actually segment.second, segment.first
 		// return vertex count, index0, index1, index2, ..., vertex count, index0, index, ....
 		std::vector<std::pair<unsigned, unsigned>> pool(edges.begin(), edges.end());
-		assert(result.empty());
-		result.reserve(edges.size()+2);
+		result.reserve(result.size()+edges.size()+2);
 		while (!pool.empty()) {
 			size_t workingLoopBegin = result.size();
 			result.push_back(0);	// sentinel for size (we'll come back later)
@@ -920,8 +919,7 @@ namespace XLEMath
 		#endif
 
 		std::vector<std::pair<unsigned, unsigned>> pool(edges.begin(), edges.end());
-		assert(result.empty());
-		result.reserve(edges.size()+2);
+		result.reserve(result.size()+edges.size()+2);
 		while (!pool.empty()) {
 			size_t workingLoopBegin = result.size();
 			result.push_back(0);	// sentinel for size (we'll come back later)
