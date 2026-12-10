@@ -618,6 +618,20 @@ namespace RenderCore { namespace LightingEngine
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+	static LightingEngine::RasterizationLightTileOperator* GetLightTiler(LightingEngine::ILightScene& lightScene)
+	{
+		if (auto* forwardLightScene = (LightingEngine::ForwardPlusLightScene*)lightScene.QueryInterface(typeid(LightingEngine::ForwardPlusLightScene).hash_code()))
+			return forwardLightScene->GetLightTiler();
+		return nullptr;
+	}
+
+	static LightingEngine::Internal::DynamicShadowProbeScheduler* GetDynamicProbeScheduler(LightingEngine::ILightScene& lightScene)
+	{
+		if (auto* forwardLightScene = (LightingEngine::ForwardPlusLightScene*)lightScene.QueryInterface(typeid(LightingEngine::ForwardPlusLightScene).hash_code()))
+			return forwardLightScene->_dynamicProbeScheduler.get();
+		return nullptr;
+	}
+
 	struct ForwardLightingCaptures::SecondStageConstructionOperators
 	{
 		std::future<std::shared_ptr<HierarchicalDepthsOperator>> _futureHierarchicalDepths;
@@ -660,8 +674,8 @@ namespace RenderCore { namespace LightingEngine
 		mainSequence.CreateStep_CallFunction(
 			[captures=shared_from_this()](SequenceIterator& iterator) {
 				captures->SetupCameraJitter(*iterator._parsingContext, iterator.GetFrameToFrameProperties());
-				if (captures->_lightScene->GetLightTiler())
-					captures->_lightScene->GetLightTiler()->UpdatePreFragmentUniforms(iterator);
+				if (auto tiler = GetLightTiler(*captures->_lightScene))
+					tiler->UpdatePreFragmentUniforms(iterator);
 			});
 
 		mainSequence.CreateStep_VertexIABarrier();
@@ -679,9 +693,9 @@ namespace RenderCore { namespace LightingEngine
 		auto hierarchicalDepthsReg = mainSequence.CreateStep_RunFragments(_hierarchicalDepthsOperator->CreateFragment(fbProps));
 
 		// Light tiling & configure lighting descriptors
-		if (_lightScene->GetLightTiler()) {
-			mainSequence.CreateStep_RunFragments(_lightScene->GetLightTiler()->CreateInitFragment(fbProps));
-			mainSequence.CreateStep_RunFragments(_lightScene->GetLightTiler()->CreateFragment(fbProps));
+		if (auto tiler = _lightScene->GetLightTiler()) {
+			mainSequence.CreateStep_RunFragments(tiler->CreateInitFragment(fbProps));
+			mainSequence.CreateStep_RunFragments(tiler->CreateFragment(fbProps));
 		}
 		mainSequence.ResolvePendingCreateFragmentSteps();
 
@@ -695,10 +709,10 @@ namespace RenderCore { namespace LightingEngine
 		mainSequence.CreateStep_CallFunction(
 			[captures=shared_from_this()](SequenceIterator& iterator) {
 				captures->ConfigureParsingContext(*iterator._parsingContext);
-				if (captures->_lightScene->GetLightTiler())
-					captures->_lightScene->GetLightTiler()->BarrierToReadingLayout(*iterator._threadContext);
-				if (captures->_lightScene->_dynamicProbeScheduler)
-					captures->_lightScene->_dynamicProbeScheduler->BarrierToReadingLayout(*iterator._parsingContext);
+				if (auto tiler = GetLightTiler(*captures->_lightScene))
+					tiler->BarrierToReadingLayout(*iterator._threadContext);
+				if (auto probeScheduler = GetDynamicProbeScheduler(*captures->_lightScene))
+					probeScheduler->BarrierToReadingLayout(*iterator._parsingContext);
 			});
 
 		// Draw main scene
