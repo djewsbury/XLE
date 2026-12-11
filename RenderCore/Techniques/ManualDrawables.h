@@ -10,6 +10,7 @@
 #include "../../Utility/ParameterBox.h"
 #include <memory>
 #include <future>
+#include <any>
 
 namespace RenderCore { namespace BufferUploads { class IDataPacket; class IAsyncDataSource; class IManager; using CommandListID = uint32_t; }}
 namespace RenderCore { namespace Assets { class RawMaterial; class ScaffoldCmdIterator; }}
@@ -48,15 +49,17 @@ namespace RenderCore { namespace Techniques
 		void SetStreamData(DrawableStream, DrawablesPacket::AllocateStorageResult);
 		void SetStreamData(DrawableStream, std::shared_ptr<IResource> resource, size_t offset=0);
 		void SetStreamData(DrawableStream, std::vector<uint8_t>&& sourceData, std::string&& name);
+		void SetStreamData(DrawableStream, IteratorRange<const void*> data, std::any refHolder, std::string&& name);
 		void SetStreamData(DrawableStream, std::shared_ptr<BufferUploads::IDataPacket>&& sourceData);
 		void SetStreamData(DrawableStream, std::shared_ptr<BufferUploads::IAsyncDataSource>&& sourceData, size_t size);
+		T1(T) void SetStreamData(DrawableStream stream, std::vector<T>&& sourceData, std::string&& name) { auto range = mir(sourceData); return SetStreamData(stream, range, std::any{std::move(sourceData)}, std::move(name)); }
 		void SetIndexFormat(Format);
 
 		DrawablesPacket::AllocateStorageResult AllocateStorage(DrawablesPacket::Storage, size_t byteCount);
 
 		struct Promise
 		{
-			IteratorRange<const std::shared_ptr<DrawableGeo>*> GetInstantiatedGeos();
+			IteratorRange<const std::shared_ptr<DrawableGeo>*> GetInstantiatedGeos() const;
 			BufferUploads::CommandListID GetCompletionCommandList() const;
 			~Promise() = default;
 			Promise(Promise&&) = default;

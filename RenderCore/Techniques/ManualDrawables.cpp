@@ -43,6 +43,8 @@ namespace RenderCore { namespace Techniques
 				std::vector<uint8_t> _vectorSource;
 				std::shared_ptr<BufferUploads::IDataPacket> _pkt;
 				std::shared_ptr<BufferUploads::IAsyncDataSource> _asyncSrc;
+				IteratorRange<const void*> _sourceRange;
+				std::any _refHolder;
 			};
 			std::vector<UploadPart> _parts;
 			size_t _uploadTotal = 0;
@@ -124,6 +126,9 @@ namespace RenderCore { namespace Techniques
 			} else if (!p._vectorSource.empty()) {
 				assert(p._vectorSource.size() == childSubRes._destination.size());
 				std::memcpy(childSubRes._destination.begin(), p._vectorSource.data(), std::min(p._vectorSource.size(), childSubRes._destination.size()));
+			} else if (!p._sourceRange.empty()) {
+				assert(p._sourceRange.size() == childSubRes._destination.size());
+				std::memcpy(childSubRes._destination.begin(), p._sourceRange.data(), std::min(p._sourceRange.size(), childSubRes._destination.size()));
 			} else if (p._storageSrc.has_value()) {
 				assert(p._storageSrc->second == childSubRes._destination.size());
 				assert((p._storageSrc->first + p._storageSrc->second) <= _storage.size());
@@ -303,6 +308,47 @@ namespace RenderCore { namespace Techniques
 		uploadPart._offset = uploader->_uploadTotal;
 		uploadPart._size = size;
 		uploadPart._vectorSource = std::move(sourceData);
+		uploader->_parts.emplace_back(std::move(uploadPart));
+		uploader->_uploadTotal += size;
+		if (uploader->_name != name) {
+			if (!uploader->_name.empty()) uploader->_name += "+" + name;
+			else uploader->_name = std::move(name);
+		}
+
+		auto geoIdx = unsigned(_pimpl->_pendingGeos.size()-1);
+		_pimpl->_pendingResAssignment.push_back({geoIdx, str});
+	}
+
+	void ManualDrawableGeoConstructor::SetStreamData(DrawableStream str, IteratorRange<const void*> sourceData, std::any refHolder, std::string&& name)
+	{
+		assert(!_pimpl->_fulfillWhenNotPendingCalled.load());
+		assert(!_pimpl->_pendingGeos.empty());		// call BeginGeo() first
+		assert(!sourceData.empty());
+		auto& geo = **(_pimpl->_pendingGeos.end()-1);
+
+		Pimpl::ResourceUploader* uploader;
+		if (str == DrawableStream::IB) {
+			// align IBs to 4 bytes to ensure we can support alignment of 32 bit indices (since we don't actually know the true index count yet)
+			if ((_pimpl->_ib->_uploadTotal%4) != 0)
+				_pimpl->_ib->_uploadTotal += 4-(_pimpl->_ib->_uploadTotal%4);
+
+			geo._ibOffset = _pimpl->_ib->_uploadTotal;
+			uploader = _pimpl->_ib.get();
+		} else {
+			auto strIdx = unsigned(str) - unsigned(DrawableStream::Vertex0);
+			assert(strIdx < dimof(DrawableGeo::_vertexStreams));
+			geo._vertexStreamCount = std::max(strIdx+1, geo._vertexStreamCount);
+
+			geo._vertexStreams[strIdx]._vbOffset = _pimpl->_vb->_uploadTotal;
+			uploader = _pimpl->_vb.get();
+		}
+
+		auto size = sourceData.size();
+		Pimpl::ResourceUploader::UploadPart uploadPart;
+		uploadPart._offset = uploader->_uploadTotal;
+		uploadPart._size = size;
+		uploadPart._sourceRange = sourceData;
+		uploadPart._refHolder = std::move(refHolder);
 		uploader->_parts.emplace_back(std::move(uploadPart));
 		uploader->_uploadTotal += size;
 		if (uploader->_name != name) {
@@ -566,7 +612,7 @@ namespace RenderCore { namespace Techniques
 		return _pimpl->_completionCmdList;
 	}
 
-	IteratorRange<const std::shared_ptr<DrawableGeo>*> ManualDrawableGeoConstructor::Promise::GetInstantiatedGeos()
+	IteratorRange<const std::shared_ptr<DrawableGeo>*> ManualDrawableGeoConstructor::Promise::GetInstantiatedGeos() const
 	{
 		assert(_pimpl->_fulfillWhenNotPendingCalled.load());
 		return MakeIteratorRange(_pimpl->_pendingGeos);
