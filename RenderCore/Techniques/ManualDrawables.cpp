@@ -247,6 +247,10 @@ namespace RenderCore { namespace Techniques
 
 		Pimpl::ResourceUploader* uploader;
 		if (str == DrawableStream::IB) {
+			// align IBs to 4 bytes to ensure we can support alignment of 32 bit indices (since we don't actually know the true index count yet)
+			if ((_pimpl->_ib->_uploadTotal%4) != 0)
+				_pimpl->_ib->_uploadTotal += 4-(_pimpl->_ib->_uploadTotal%4);
+
 			geo._ibOffset = _pimpl->_ib->_uploadTotal;
 			uploader = _pimpl->_ib.get();
 		} else {
@@ -279,6 +283,10 @@ namespace RenderCore { namespace Techniques
 
 		Pimpl::ResourceUploader* uploader;
 		if (str == DrawableStream::IB) {
+			// align IBs to 4 bytes to ensure we can support alignment of 32 bit indices (since we don't actually know the true index count yet)
+			if ((_pimpl->_ib->_uploadTotal%4) != 0)
+				_pimpl->_ib->_uploadTotal += 4-(_pimpl->_ib->_uploadTotal%4);
+
 			geo._ibOffset = _pimpl->_ib->_uploadTotal;
 			uploader = _pimpl->_ib.get();
 		} else {
@@ -317,6 +325,10 @@ namespace RenderCore { namespace Techniques
 
 		Pimpl::ResourceUploader* uploader;
 		if (str == DrawableStream::IB) {
+			// align IBs to 4 bytes to ensure we can support alignment of 32 bit indices (since we don't actually know the true index count yet)
+			if ((_pimpl->_ib->_uploadTotal%4) != 0)
+				_pimpl->_ib->_uploadTotal += 4-(_pimpl->_ib->_uploadTotal%4);
+
 			geo._ibOffset = _pimpl->_ib->_uploadTotal;
 			uploader = _pimpl->_ib.get();
 		} else {
@@ -354,6 +366,10 @@ namespace RenderCore { namespace Techniques
 
 		Pimpl::ResourceUploader* uploader;
 		if (str == DrawableStream::IB) {
+			// align IBs to 4 bytes to ensure we can support alignment of 32 bit indices (since we don't actually know the true index count yet)
+			if ((_pimpl->_ib->_uploadTotal%4) != 0)
+				_pimpl->_ib->_uploadTotal += 4-(_pimpl->_ib->_uploadTotal%4);
+
 			geo._ibOffset = _pimpl->_ib->_uploadTotal;
 			uploader = _pimpl->_ib.get();
 		} else {
