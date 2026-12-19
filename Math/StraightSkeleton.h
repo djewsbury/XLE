@@ -9,6 +9,7 @@
 #include <vector>
 #include <limits>
 #include <memory>
+#include <optional>
 
 namespace XLEMath
 {
@@ -70,12 +71,25 @@ namespace XLEMath
 		std::unique_ptr<StraightSkeletonGraph<Primitive>> _graph;
 	};
 
+	enum class PolygonLoopProblem
+	{
+		TooFewVertices,
+		CollinearCorner,
+		DuplicateVertex,
+		EdgeCrossing,
+		VertexOnEdge,
+		CollinearEdgeOverlap
+	};
+
+	struct PolygonLoopProblemInfo { PolygonLoopProblem _problem; unsigned _vertices[4]; };
+
 	/// <summary>Test if a given polygon is valid for generating a straight skeleton</summary>
 	/// Some polygon inputs will not generate a valid straight skeleton. This include cases such as
 	///  * input edges cross over other edges
 	///	 * colinear adjacent edges
 	///  * duplicated vertices
-	/// This will check for cases like this and will return false if the loop is not valid for
-	/// straight skeleton
-	T1(Primitive) bool ValidatePolygonLoop(IteratorRange<const Vector2T<Primitive>*> vertices);
+	///  * a vertex touching (or nearly touching) another edge
+	/// This will check for cases like this and will return a PolygonLoopProblemInfo if the loop is not valid
+	/// If there are multiple problems, only the first discovered problem is returned
+	T1(Primitive) std::optional<PolygonLoopProblemInfo> ValidatePolygonLoop(IteratorRange<const Vector2T<Primitive>*> vertices);
 }

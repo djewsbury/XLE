@@ -2185,7 +2185,7 @@ namespace XLEMath
 					auto range = mir(i+1, i+1+(*i)); i+=1+(*i);
 					std::cout << "Float2 loop[] {" << std::endl;
 					for (auto pt:range) 
-						std::cout << "\tFloat2{" << std::setprecision(std::numeric_limits<float>::max_digits10) << _graph->_vertices[pt]._anchor0[0] << ", " << std::setprecision(std::numeric_limits<float>::max_digits10) << _graph->_vertices[pt]._anchor0[1] << "}," << std::endl;
+						std::cout << "\tFloat2{" << std::setprecision(std::numeric_limits<Primitive>::max_digits10) << _graph->_vertices[pt]._anchor0[0] << ", " << std::setprecision(std::numeric_limits<Primitive>::max_digits10) << _graph->_vertices[pt]._anchor0[1] << "}," << std::endl;
 					std::cout << "};" << std::endl;
 				}
 			#endif
@@ -2256,51 +2256,151 @@ namespace XLEMath
 		return (C < 0) != (D < 0);
 	}
 
-	T1(Primitive) bool ValidatePolygonLoop(IteratorRange<const Vector2T<Primitive>*> vertices)
+	[[maybe_unused]] static const char* AsString(PolygonLoopProblem problem)
 	{
-		if (vertices.size() <= 2) return false;
+		switch (problem) {
+		case PolygonLoopProblem::TooFewVertices:		return "too few vertices";
+		case PolygonLoopProblem::CollinearCorner:		return "collinear corner";
+		case PolygonLoopProblem::DuplicateVertex:		return "duplicate vertex";
+		case PolygonLoopProblem::EdgeCrossing:			return "crossing edges";
+		case PolygonLoopProblem::VertexOnEdge:			return "vertex touching another edge";
+		case PolygonLoopProblem::CollinearEdgeOverlap:	return "collinear edges overlapping";
+		default:										return "unknown problem";
+		}
+	}
+
+	T1(Primitive) std::optional<PolygonLoopProblemInfo> ValidatePolygonLoop(IteratorRange<const Vector2T<Primitive>*> vertices)
+	{
+		auto Report = [&vertices](PolygonLoopProblem problem, unsigned v0, unsigned v1 = ~0u, unsigned v2 = ~0u, unsigned v3 = ~0u) {
+			PolygonLoopProblemInfo result;
+			result._problem = problem;
+			result._vertices[0] = v0;
+			result._vertices[1] = v1;
+			result._vertices[2] = v2;
+			result._vertices[3] = v3;
+
+			#if defined(_DEBUG)
+			std::cout << "ValidatePolygonLoop: " << AsString(problem);
+			std::cout << std::setprecision(std::numeric_limits<Primitive>::max_digits10);
+			for (auto v:result._vertices)
+				if (v != ~0u && v < vertices.size())
+					std::cout << ", vertex " << v << " at (" << vertices[v][0] << ", " << vertices[v][1] << ")";
+			std::cout << std::endl;
+			#endif
+			return result;
+		};
+
+		if (vertices.size() <= 2)
+			return Report(PolygonLoopProblem::TooFewVertices, 0, 1);
+
+		auto count = (unsigned)vertices.size();
+		auto epsilon = GetEpsilon<Primitive>();
 
 		{
-			auto prevV = vertices.end()-1;
-			auto prevPrevV = vertices.end()-2;
-			for (auto v=vertices.begin(); v!=vertices.end(); prevPrevV=prevV, prevV=v, ++v) {
+			unsigned prevPrevIndex = count - 2;
+			unsigned prevIndex = count - 1;
+			for (unsigned v=0; v<count; ++v) {
 				// check if an edge is colinear with the next connected edge
-				auto windingType = CalculateWindingType(*prevPrevV, *prevV, *v, GetEpsilon<Primitive>());
+				auto windingType = CalculateWindingType(vertices[prevPrevIndex], vertices[prevIndex], vertices[v], epsilon);
 				if (windingType.first == WindingType::Straight)
-					return false;
+					return Report(PolygonLoopProblem::CollinearCorner, prevPrevIndex, prevIndex, v);
+				prevPrevIndex = prevIndex;
+				prevIndex = v;
 			}
 		}
 
 		// look for duplicated vertices
-		for (auto v=vertices.begin()+1; v!=vertices.end(); ++v)
-			for (auto v2=vertices.begin(); v2!=v; ++v2)
-				if (Equivalent(*v, *v2, GetEpsilon<Primitive>())) {
-					return false;
+		for (unsigned v=1; v<count; ++v)
+			for (unsigned v2=0; v2<v; ++v2)
+				if (Equivalent(vertices[v], vertices[v2], epsilon))
+					return Report(PolygonLoopProblem::DuplicateVertex, v, v2);
+
+		auto ScaleOf = [](const Vector2T<Primitive>& a, const Vector2T<Primitive>& b, const Vector2T<Primitive>& c) {
+			auto x0 = std::min(std::min(a[0], b[0]), c[0]);
+			auto x1 = std::max(std::max(a[0], b[0]), c[0]);
+			auto y0 = std::min(std::min(a[1], b[1]), c[1]);
+			auto y1 = std::max(std::max(a[1], b[1]), c[1]);
+			return std::max(x1 - x0, y1 - y0);
+		};
+
+		struct EdgeGeometry {
+			Vector2T<Primitive> _a, _b, _dir;
+			Primitive _lenSq;
+			Vector2T<Primitive> _boxMin, _boxMax;		// edge bounding box, expanded by epsilon
+		};
+		VLA_UNSAFE_FORCE(EdgeGeometry, edgeGeo, count);
+		for (unsigned k=0; k<count; ++k) {
+			auto& e = edgeGeo[k];
+			e._a = vertices[k];
+			e._b = vertices[(k + 1) % count];
+			e._dir = e._b - e._a;
+			e._lenSq = Dot(e._dir, e._dir);
+			e._boxMin[0] = std::min(e._a[0], e._b[0]) - epsilon;
+			e._boxMin[1] = std::min(e._a[1], e._b[1]) - epsilon;
+			e._boxMax[0] = std::max(e._a[0], e._b[0]) + epsilon;
+			e._boxMax[1] = std::max(e._a[1], e._b[1]) + epsilon;
+		}
+
+		auto PointOnSegment = [epsilonSq = epsilon * epsilon](const EdgeGeometry& e, const Vector2T<Primitive>& p) {
+			auto t = Clamp(Dot(p - e._a, e._dir) / e._lenSq, Primitive(0), Primitive(1));
+			Vector2T<Primitive> diff = p - (e._a + t * e._dir);
+			return MagnitudeSquared(diff) <= epsilonSq;
+		};
+
+		for (unsigned i=0; i<count; ++i) {
+			unsigned iNext = (i + 1) % count;
+			const auto& e0 = edgeGeo[i];
+			for (unsigned j=i+1; j<count; ++j) {
+				unsigned jNext = (j + 1) % count;
+				if (j == iNext || j == (i + count - 1) % count) continue;		// adjacent edges share a vertex
+				const auto& e1 = edgeGeo[j];
+
+				// with the boxes expanded by epsilon, disjoint boxes mean no vertex of one edge is
+				// within epsilon of the other, and the edges can't cross or overlap
+				if (e0._boxMax[0] < e1._boxMin[0] || e1._boxMax[0] < e0._boxMin[0] ||
+					e0._boxMax[1] < e1._boxMin[1] || e1._boxMax[1] < e0._boxMin[1])
+					continue;
+
+				auto& a0 = e0._a; auto& b0 = e0._b;
+				auto& a1 = e1._a; auto& b1 = e1._b;
+
+				// two edges running along the same line, overlapping one another
+				auto s = std::max(ScaleOf(a0, b0, a1), ScaleOf(a0, b0, b1));
+				if (std::abs(WindingDeterminant(a0, b0, a1)) <= s * epsilon && std::abs(WindingDeterminant(a0, b0, b1)) <= s * epsilon) {
+					Primitive rlen;
+					if (XlRSqrt_Checked(&rlen, e0._lenSq)) {
+						auto t1 = Dot(a1 - a0, e0._dir) / e0._lenSq;
+						auto t2 = Dot(b1 - a0, e0._dir) / e0._lenSq;
+						auto lo = std::min(t1, t2), hi = std::max(t1, t2);
+						auto slop = epsilon * rlen;		// epsilon of slack, measured along the edge
+						if (lo <= Primitive(1) + slop && hi >= -slop)
+							return Report(PolygonLoopProblem::CollinearEdgeOverlap, i, iNext, j, jNext);
+					}
 				}
 
-		// look for edges crossing other edges
-		{
-			for (auto v=vertices.begin(); (v+2)!=vertices.end(); ++v) {
-				for (auto v2=v+2; (v2+1)!=vertices.end(); ++v2) {
-					// testing v --> v+1 against prevV2 --> v2
-					if (NonColinearLineLineIntersection(*v, *(v+1), *v2, *(v2+1)))
-						return false;
-				}
+				if (PointOnSegment(e0, a1))
+					return Report(PolygonLoopProblem::VertexOnEdge, j, i, iNext);
+				if (PointOnSegment(e1, a0))
+					return Report(PolygonLoopProblem::VertexOnEdge, i, j, jNext);
+				if (PointOnSegment(e0, b1))
+					return Report(PolygonLoopProblem::VertexOnEdge, jNext, i, iNext);
+				if (PointOnSegment(e1, b0))
+					return Report(PolygonLoopProblem::VertexOnEdge, iNext, j, jNext);
+
+				if (NonColinearLineLineIntersection(a0, b0, a1, b1))
+					return Report(PolygonLoopProblem::EdgeCrossing, i, iNext, j, jNext);
 			}
-			for (auto v=vertices.begin()+1; (v+2)!=vertices.end(); ++v)
-				if (NonColinearLineLineIntersection(*(vertices.end()-1), *vertices.begin(), *v, *(v+1)))
-					return false;
 		}
 
 		// survived the gauntlet
-		return true;
+		return std::nullopt;
 	}
 
 	template class StraightSkeleton<float>;
 	template class StraightSkeleton<double>;
 	template class StraightSkeletonCalculator<float>;
 	template class StraightSkeletonCalculator<double>;
-	template bool ValidatePolygonLoop(IteratorRange<const Vector2T<float>*>);
-	template bool ValidatePolygonLoop(IteratorRange<const Vector2T<double>*>);
+	template std::optional<PolygonLoopProblemInfo> ValidatePolygonLoop(IteratorRange<const Vector2T<float>*>);
+	template std::optional<PolygonLoopProblemInfo> ValidatePolygonLoop(IteratorRange<const Vector2T<double>*>);
 
 }
