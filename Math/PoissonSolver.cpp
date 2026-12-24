@@ -11,7 +11,6 @@
 #include "RegularNumberField.h"
 #include "XLEMath.h"
 #include "Vector.h"
-// #include "../OSServices/Log.h"
 #include "../Utility/PtrUtils.h"
 #include <vector>
 #include <assert.h>
@@ -355,13 +354,14 @@ namespace XLEMath
     class Solver_Multigrid
     {
     public:
-        template<typename Mat>
-            unsigned Execute(ScalarField1D& x, const Mat& A, const ScalarField1D& b);
+        unsigned Execute(ScalarField1D& x, const AMat& A, const ScalarField1D& b);
 
         Solver_Multigrid(UInt3 dims, unsigned dimensionality, unsigned levels);
         ~Solver_Multigrid();
 
     protected:
+        unsigned VCycle(unsigned level, ScalarField1D& x, const ScalarField1D& b, const AMat& finestA, float gamma);
+
         std::vector<VectorX> _subResidual;
         std::vector<VectorX> _subB;
         std::vector<UInt3> _subDims;
@@ -371,62 +371,75 @@ namespace XLEMath
 
     static AMat ChangeResolution(AMat i, unsigned layer)
     {
-            // 'a' values are proportion to the square of N
-            // N quarters with every layer (width and height half)
-        auto scale = std::pow(4.f, float(layer));
+            // Re-discretize the operator on a grid coarsened by 2^layer in each
+            // dimension. The operator has the form:
+            //      A = alpha * I + beta * L
+            // where L is the dimensionless finite difference Laplacian
+            // (diagonal = neighbor count, off-diagonal = -1), alpha = _a0 + N * _a1,
+            // beta = -_a1, and N is the number of neighbors per cell.
+        const auto scale = std::pow(4.f, float(layer));
+        const float neighborCount = (i._dimensionality == 2) ? 4.f : 6.f;
+        const float alpha = i._a0 + neighborCount * i._a1;
         auto result = i;
-        result._a0      /= scale;
-        result._a1      /= scale;
-        result._a0c     /= scale;
-        result._a0ex    /= scale;
-        result._a0ey    /= scale;
-        result._a1e     /= scale;
-        result._a1rx    /= scale;
-        result._a1ry    /= scale;
+        result._a0   = alpha - (alpha - i._a0) / scale;
+        result._a0c  = alpha - (alpha - i._a0c) / scale;
+        result._a0ex = alpha - (alpha - i._a0ex) / scale;
+        result._a0ey = alpha - (alpha - i._a0ey) / scale;
+        result._a1   = i._a1 / scale;
+        result._a1e  = i._a1e / scale;
+        result._a1rx = i._a1rx / scale;
+        result._a1ry = i._a1ry / scale;
         return result;
     }
 
-    static void Restrict2D(ScalarField1D& dst, const ScalarField1D& src, UInt2 dstDims, UInt2 srcDims)
+    static void RestrictResidual2D(
+        ScalarField1D& dst, const ScalarField1D& xField, const ScalarField1D& bField,
+        const AMat& A, UInt2 dstDims, UInt2 srcDims)
     {
             // This is the "restrict" operator
-            // There are many possible methods for this
-            // We're going to start with a simple method that
-            // assumes that the sample values are at the corners
-            // of the grid. This way we can just use the box
-            // mipmap operator; as so...
-            // If we have more complex boundary conditions, we
-            // might want to move the sames to the center of the 
-            // grid cells; which would mean that we should 
-            // use a more complex operator here
+        auto cellResidual = [srcDims, a0 = A._a0, a1 = A._a1, &xField, &bField](unsigned cx, unsigned cy) {
+            const unsigned i = cy*srcDims[0] + cx;
+            const auto v = a0 * xField[i] + a1 * (xField[i-1] + xField[i+1] + xField[i-srcDims[0]] + xField[i+srcDims[0]]);
+            return bField[i] - v;
+        };
         for (unsigned y=1; y<dstDims[1]-1; ++y) {
             for (unsigned x=1; x<dstDims[0]-1; ++x) {
                 unsigned sx = (x-1)*2+1, sy = (y-1)*2+1;
                 dst[y*dstDims[0]+x]
-                    = .25f * src[(sy+0)*srcDims[0]+(sx+0)]
-                    + .25f * src[(sy+0)*srcDims[0]+(sx+1)]
-                    + .25f * src[(sy+1)*srcDims[0]+(sx+0)]
-                    + .25f * src[(sy+1)*srcDims[0]+(sx+1)]
-                    ;
+                    = .25f * cellResidual(sx+0, sy+0)
+                    + .25f * cellResidual(sx+1, sy+0)
+                    + .25f * cellResidual(sx+0, sy+1)
+                    + .25f * cellResidual(sx+1, sy+1);
             }
         }
     }
 
-    static void Restrict3D(ScalarField1D& dst, const ScalarField1D& src, UInt3 dstDims, UInt3 srcDims)
+    static void RestrictResidual3D(
+        ScalarField1D& dst, const ScalarField1D& xField, const ScalarField1D& bField,
+        const AMat& A, UInt3 dstDims, UInt3 srcDims)
     {
+        auto cellResidual = [a0 = A._a0, a1 = A._a1, srcDims, &xField, &bField](unsigned cx, unsigned cy, unsigned cz) {
+            const unsigned i = (cz*srcDims[1]+cy)*srcDims[0] + cx;
+            const auto v = a0 * xField[i]
+                + a1 * (
+                    xField[i-1] + xField[i+1]
+                    + xField[i-srcDims[0]] + xField[i+srcDims[0]]
+                    + xField[i-srcDims[0]*srcDims[1]] + xField[i+srcDims[0]*srcDims[1]]);
+            return bField[i] - v;
+        };
         for (unsigned z=1; z<dstDims[2]-1; ++z) {
             for (unsigned y=1; y<dstDims[1]-1; ++y) {
                 for (unsigned x=1; x<dstDims[0]-1; ++x) {
                     unsigned sx = (x-1)*2+1, sy = (y-1)*2+1, sz = (z-1)*2+1;
                     dst[(z*dstDims[1]+y)*dstDims[0]+x]
-                        = .125f * src[((sz+0)*srcDims[1]+(sy+0))*srcDims[0]+(sx+0)]
-                        + .125f * src[((sz+0)*srcDims[1]+(sy+0))*srcDims[0]+(sx+1)]
-                        + .125f * src[((sz+0)*srcDims[1]+(sy+1))*srcDims[0]+(sx+0)]
-                        + .125f * src[((sz+0)*srcDims[1]+(sy+1))*srcDims[0]+(sx+1)]
-                        + .125f * src[((sz+1)*srcDims[1]+(sy+0))*srcDims[0]+(sx+0)]
-                        + .125f * src[((sz+1)*srcDims[1]+(sy+0))*srcDims[0]+(sx+1)]
-                        + .125f * src[((sz+1)*srcDims[1]+(sy+1))*srcDims[0]+(sx+0)]
-                        + .125f * src[((sz+1)*srcDims[1]+(sy+1))*srcDims[0]+(sx+1)]
-                        ;
+                        = .125f * cellResidual(sx+0, sy+0, sz+0)
+                        + .125f * cellResidual(sx+1, sy+0, sz+0)
+                        + .125f * cellResidual(sx+0, sy+1, sz+0)
+                        + .125f * cellResidual(sx+1, sy+1, sz+0)
+                        + .125f * cellResidual(sx+0, sy+0, sz+1)
+                        + .125f * cellResidual(sx+1, sy+0, sz+1)
+                        + .125f * cellResidual(sx+0, sy+1, sz+1)
+                        + .125f * cellResidual(sx+1, sy+1, sz+1);
                 }
             }
         }
@@ -434,17 +447,18 @@ namespace XLEMath
 
     static void Prolongate2D(ScalarField1D& dst, const ScalarField1D& src, UInt2 dstDims, UInt2 srcDims)
     {
-            // This is the "prolongate" operator.
-            // As with the restrict operator, we're going
-            // to use a simple bilinear sample, as if each
-            // layer was a mipmap.
-
+            // Add the bilinearly interpolated coarse error onto dst
+            // This is a correction step; our goal is to recover some of the error
         for (unsigned y=1; y<dstDims[1]-1; ++y) {
             for (unsigned x=1; x<dstDims[0]-1; ++x) {
                 auto sx = (x-1)/2.f + 1.f;
                 auto sy = (y-1)/2.f + 1.f;
                 auto sx0 = XlFloor(sx), sy0 = XlFloor(sy);
                 auto a = sx - sx0, b = sy - sy0;
+                auto ix0 = std::min(unsigned(sx0), srcDims[0]-1),
+                    iy0 = std::min(unsigned(sy0), srcDims[1]-1);
+                auto ix1 = std::min(ix0+1, srcDims[0]-1),
+                    iy1 = std::min(iy0+1, srcDims[1]-1);
                 decltype(a) weights[] = {
                     (1.0f - a) * (1.0f - b),
                     a * (1.0f - b),
@@ -452,11 +466,10 @@ namespace XLEMath
                     a * b
                 };
                 dst[y*dstDims[0]+x]
-                    = weights[0] * src[(unsigned(sy0)+0)*srcDims[0]+unsigned(sx0)]
-                    + weights[1] * src[(unsigned(sy0)+0)*srcDims[0]+unsigned(sx0)+1]
-                    + weights[2] * src[(unsigned(sy0)+1)*srcDims[0]+unsigned(sx0)]
-                    + weights[3] * src[(unsigned(sy0)+1)*srcDims[0]+unsigned(sx0)+1]
-                    ;
+                    += weights[0] * src[iy0*srcDims[0]+ix0]
+                    + weights[1] * src[iy0*srcDims[0]+ix1]
+                    + weights[2] * src[iy1*srcDims[0]+ix0]
+                    + weights[3] * src[iy1*srcDims[0]+ix1];
             }
         }
     }
@@ -471,6 +484,12 @@ namespace XLEMath
                     auto sz = (z-1)/2.f + 1.f;
                     auto sx0 = XlFloor(sx), sy0 = XlFloor(sy), sz0 = XlFloor(sz);
                     auto a = sx - sx0, b = sy - sy0, c = sz - sz0;
+                    auto ix0 = std::min(unsigned(sx0), srcDims[0]-1),
+                        iy0 = std::min(unsigned(sy0), srcDims[1]-1),
+                        iz0 = std::min(unsigned(sz0), srcDims[2]-1);
+                    auto ix1 = std::min(ix0+1, srcDims[0]-1),
+                        iy1 = std::min(iy0+1, srcDims[1]-1),
+                        iz1 = std::min(iz0+1, srcDims[2]-1);
                     decltype(a) weights[] = {
                         (1.0f - a) * (1.0f - b) * (1.0f - c),
                         a * (1.0f - b) * (1.0f - c),
@@ -481,107 +500,81 @@ namespace XLEMath
                         (1.0f - a) * b * c,
                         a * b * c
                     };
+                    auto px = [srcDims, &src](unsigned iy, unsigned ix, unsigned iz) { return src[(iz*srcDims[1]+iy)*srcDims[0]+ix]; };
                     dst[(z*dstDims[1]+y)*dstDims[0]+x]
-                        = weights[0] * src[((unsigned(sz0)+0)*srcDims[1]+(unsigned(sy0)+0))*srcDims[0]+unsigned(sx0)+0]
-                        + weights[1] * src[((unsigned(sz0)+0)*srcDims[1]+(unsigned(sy0)+0))*srcDims[0]+unsigned(sx0)+1]
-                        + weights[2] * src[((unsigned(sz0)+0)*srcDims[1]+(unsigned(sy0)+1))*srcDims[0]+unsigned(sx0)+0]
-                        + weights[3] * src[((unsigned(sz0)+0)*srcDims[1]+(unsigned(sy0)+1))*srcDims[0]+unsigned(sx0)+1]
-                        + weights[4] * src[((unsigned(sz0)+1)*srcDims[1]+(unsigned(sy0)+0))*srcDims[0]+unsigned(sx0)+0]
-                        + weights[5] * src[((unsigned(sz0)+1)*srcDims[1]+(unsigned(sy0)+0))*srcDims[0]+unsigned(sx0)+1]
-                        + weights[6] * src[((unsigned(sz0)+1)*srcDims[1]+(unsigned(sy0)+1))*srcDims[0]+unsigned(sx0)+0]
-                        + weights[7] * src[((unsigned(sz0)+1)*srcDims[1]+(unsigned(sy0)+1))*srcDims[0]+unsigned(sx0)+1]
-                        ;
+                        += weights[0] * px(iy0, ix0, iz0)
+                        +  weights[1] * px(iy0, ix1, iz0)
+                        +  weights[2] * px(iy1, ix0, iz0)
+                        +  weights[3] * px(iy1, ix1, iz0)
+                        +  weights[4] * px(iy0, ix0, iz1)
+                        +  weights[5] * px(iy0, ix1, iz1)
+                        +  weights[6] * px(iy1, ix0, iz1)
+                        +  weights[7] * px(iy1, ix1, iz1);
                 }
             }
         }
     }
 
-    template<typename Mat>
-        unsigned Solver_Multigrid::Execute(ScalarField1D& x, const Mat& A, const ScalarField1D& b)
+    unsigned Solver_Multigrid::Execute(ScalarField1D& x, const AMat& A, const ScalarField1D& b)
     {
         //
-        // Here is our basic V-cycle:
+        // Standard V-cycle:
         //  * start with the finest grid
         //  * perform pre-smoothing
-        //  * iteratively reduce down:
-        //      * "restrict" onto next more coarse grid
-        //      * smooth result
-        //  * iteratively expand upwards:
-        //      * "prolongonate" up to next more fine grid
-        //      * smooth result
-        //  * do post-smoothing
+        //  * restrict the residual (b - A*x) onto the next coarser grid
+        //  * recursively solve the coarse error equation A_c * e = r_c
+        //  * prolongate the error and add it onto x
+        //  * perform post-smoothing
         //
-        //      Note that this is often done in parallel, by dividing the fine
-        //      grids across multiple processors.
-        //
-
         float gamma = 1.25f;                // relaxation factor
+        if (x._u != b._u) CopyBorder(x, b, A);
+        return VCycle(0, x, b, A, gamma);
+    }
+
+    unsigned Solver_Multigrid::VCycle(unsigned level, ScalarField1D& x, const ScalarField1D& b, const AMat& finestA, float gamma)
+    {
         const auto preSmoothIterations = 3u;
         const auto postSmoothIterations = 3u;
-        const auto stepSmoothIterations = 1u;
+        const auto coarsestSmoothIterations = 8u;
         auto iterations = 0u;
 
+        const auto dims = (level == 0) ? finestA._dims : _subDims[level-1];
+        auto A = ChangeResolution(finestA, level);
+        A._dims = dims;
+
+        const auto levelCount = unsigned(_subDims.size());
+        if (level >= levelCount) {
+                // Finished recursion (or coarsest grid too small to require this approach)
+            for (unsigned k=0; k<coarsestSmoothIterations; ++k)
+                RunSOR(x, A, b, gamma);
+            return coarsestSmoothIterations;
+        }
+
             // pre-smoothing (SOR method -- can be done in place)
-        if (x._u != b._u) CopyBorder(x, b, A);
         for (unsigned k = 0; k<preSmoothIterations; ++k)
             RunSOR(x, A, b, gamma);
         iterations += preSmoothIterations;
 
-            // ---------- step down ----------
-        auto activeDims = A._dims;
-        ScalarField1D prevLayer = x;
-        ScalarField1D prevB = b;
-        auto gridCount = unsigned(_subResidual.size());
-        for (unsigned g=0; g<gridCount; ++g) {
-            auto prevDims = activeDims;
-            activeDims = _subDims[g];
-            auto dst = AsScalarField1D(_subResidual[g]);
-            auto dstB = AsScalarField1D(_subB[g]);
-
-            if (_dimensionality==2) {
-                Restrict2D(dst, prevLayer, Truncate(activeDims), Truncate(prevDims));
-                Restrict2D(dstB, prevB, Truncate(activeDims), Truncate(prevDims));   // is it better to downsample B from the top most level each time?
-            } else {
-                Restrict3D(dst, prevLayer, activeDims, prevDims);
-                Restrict3D(dstB, prevB, activeDims, prevDims);   // is it better to downsample B from the top most level each time?
-            }
-
-            auto SA = ChangeResolution(A, g+1);
-            SA._dims = activeDims;
-            for (unsigned k = 0; k<stepSmoothIterations; ++k)
-                RunSOR(dst, SA, dstB, gamma);
-            iterations += stepSmoothIterations;
-
-            prevLayer = dst;
-            prevB = dstB;
-        }
-
-            // ---------- step up ----------
-        for (unsigned g=gridCount-1; g>0; --g) {
-            auto src = AsScalarField1D(_subResidual[g]);
-            auto dst = AsScalarField1D(_subResidual[g-1]);
-            auto dstB = AsScalarField1D(_subB[g-1]);
-            auto srcDims = _subDims[g];
-            auto dstDims = _subDims[g-1];
-
-            if (_dimensionality==2) {
-                Prolongate2D(dst, src, Truncate(dstDims), Truncate(srcDims));
-            } else {
-                Prolongate3D(dst, src, dstDims, srcDims);
-            }
-
-            auto SA = ChangeResolution(A, g-1+1);
-            SA._dims = dstDims;
-            for (unsigned k = 0; k<stepSmoothIterations; ++k)
-                RunSOR(dst, SA, dstB, gamma);
-            iterations += stepSmoothIterations;
-        }
-
-            // finally, step back onto 'x'
-        if (_dimensionality==2) {
-            Prolongate2D(x, AsScalarField1D(_subResidual[0]), Truncate(A._dims), Truncate(_subDims[0]));
+            // Restrict the residual to the next coarser grid. The coarse error
+            // starts at zero and uses homogeneous (zero) border values.
+        _subResidual[level].fill(0.f);
+        auto coarseX = AsScalarField1D(_subResidual[level]);
+        auto coarseB = AsScalarField1D(_subB[level]);
+        const auto coarseDims = _subDims[level];
+        if (_dimensionality == 2) {
+            RestrictResidual2D(coarseB, x, b, A, Truncate(coarseDims), Truncate(dims));
         } else {
-            Prolongate3D(x, AsScalarField1D(_subResidual[0]), A._dims, _subDims[0]);
+            RestrictResidual3D(coarseB, x, b, A, coarseDims, dims);
+        }
+
+            // recurse at the next resolution
+        iterations += VCycle(level+1, coarseX, coarseB, finestA, gamma);
+
+            // Add the prolongated error onto x
+        if (_dimensionality == 2) {
+            Prolongate2D(x, coarseX, Truncate(dims), Truncate(coarseDims));
+        } else {
+            Prolongate3D(x, coarseX, dims, coarseDims);
         }
 
             // post-smoothing (SOR method -- can be done in place)
