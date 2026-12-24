@@ -1386,12 +1386,9 @@ namespace RenderCore { namespace Metal_Vulkan
                 auto subResData = initData({m, a});
 				if (!subResData._data.size()) continue;
 
-				auto defaultPitches = MakeTexturePitches(mipDesc);
-				if (!subResData._pitches._rowPitch && !subResData._pitches._slicePitch && !subResData._pitches._arrayPitch)
-					subResData._pitches = defaultPitches;
-
+				auto dstPitches = map.GetPitches(SubResourceId{m, a});
 				auto dst = map.GetData(SubResourceId{m, a});
-                CopyMipLevel(dst.begin(), dst.size(), subResData._pitches, mipDesc, subResData);
+                CopyMipLevel(dst.begin(), dst.size(), dstPitches, mipDesc, subResData);
 			}
 		}
         return bytesUploaded;
