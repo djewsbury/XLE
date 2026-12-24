@@ -874,37 +874,26 @@ namespace XLEMath
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-    template<typename Field>
-        unsigned InstantiateField()
-        {
-            using SampleFn = typename Field::ValueType(Field::*)(typename Field::FloatCoord)const;
-            SampleFn fns[14] = {
-                &Field::template Sample<0>,
-                &Field::template Sample<RNFSample::ClampX|RNFSample::ClampY|RNFSample::ClampZ>,
-                &Field::template Sample<RNFSample::WrapX |RNFSample::ClampY|RNFSample::ClampZ>,
-                &Field::template Sample<RNFSample::ClampX|RNFSample::WrapY |RNFSample::ClampZ>,
-                &Field::template Sample<RNFSample::ClampX|RNFSample::ClampY|RNFSample::WrapZ >,
-                &Field::template Sample<RNFSample::WrapX |RNFSample::WrapY |RNFSample::WrapZ >,
-                &Field::template Sample<RNFSample::WrapX |RNFSample::WrapY |RNFSample::ClampZ >,
-                &Field::template Sample<RNFSample::Cubic>,
-                &Field::template Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::ClampY|RNFSample::ClampZ>,
-                &Field::template Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::ClampY|RNFSample::ClampZ>,
-                &Field::template Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::WrapY |RNFSample::ClampZ>,
-                &Field::template Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::ClampY|RNFSample::WrapZ >,
-                &Field::template Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::WrapY |RNFSample::WrapZ >,
-                &Field::template Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::WrapY |RNFSample::ClampZ >
-            };
-            (void)fns;
-            return 0;
-        }
+    #define FIELD_SAMPLE_INSTANTIATIONS(FIELD, RESULT_TYPE, COORD_TYPE) \
+        template RESULT_TYPE FIELD::Sample<0>(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::ClampX|RNFSample::ClampY|RNFSample::ClampZ>(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::WrapX |RNFSample::ClampY|RNFSample::ClampZ>(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::ClampX|RNFSample::WrapY |RNFSample::ClampZ>(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::ClampX|RNFSample::ClampY|RNFSample::WrapZ >(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::WrapX |RNFSample::WrapY |RNFSample::WrapZ >(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::WrapX |RNFSample::WrapY |RNFSample::ClampZ >(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::Cubic>(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::ClampY|RNFSample::ClampZ>(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::ClampY|RNFSample::ClampZ>(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::WrapY |RNFSample::ClampZ>(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::ClampY|RNFSample::WrapZ >(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::WrapY |RNFSample::WrapZ >(COORD_TYPE) const; \
+        template RESULT_TYPE FIELD::Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::WrapY |RNFSample::ClampZ >(COORD_TYPE) const;
 
-    static const unsigned s_i[] = 
-    {
-        InstantiateField<ScalarField2D<Eigen::VectorXf>>(),
-        InstantiateField<VectorField2DSeparate<Eigen::VectorXf>>(),
-        InstantiateField<ScalarField3D<Eigen::VectorXf>>(),
-        InstantiateField<VectorField3DSeparate<Eigen::VectorXf>>()
-    };
+    FIELD_SAMPLE_INSTANTIATIONS(ScalarField2D<Eigen::VectorXf>, float, Float2)
+    FIELD_SAMPLE_INSTANTIATIONS(VectorField2DSeparate<Eigen::VectorXf>, Float2, Float2)
+    FIELD_SAMPLE_INSTANTIATIONS(ScalarField3D<Eigen::VectorXf>, float, Float3)
+    FIELD_SAMPLE_INSTANTIATIONS(VectorField3DSeparate<Eigen::VectorXf>, Float3, Float3)
 
     template class ScalarField2D<Eigen::VectorXf>;
     template class VectorField2DSeparate<Eigen::VectorXf>;
