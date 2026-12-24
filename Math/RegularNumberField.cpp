@@ -874,26 +874,25 @@ namespace XLEMath
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-#if COMPILER_ACTIVE == COMPILER_TYPE_MSVC
     template<typename Field>
         unsigned InstantiateField()
         {
             using SampleFn = typename Field::ValueType(Field::*)(typename Field::FloatCoord)const;
             SampleFn fns[14] = {
-                &Field::Sample<0>,
-                &Field::Sample<RNFSample::ClampX|RNFSample::ClampY|RNFSample::ClampZ>,
-                &Field::Sample<RNFSample::WrapX |RNFSample::ClampY|RNFSample::ClampZ>,
-                &Field::Sample<RNFSample::ClampX|RNFSample::WrapY |RNFSample::ClampZ>,
-                &Field::Sample<RNFSample::ClampX|RNFSample::ClampY|RNFSample::WrapZ >,
-                &Field::Sample<RNFSample::WrapX |RNFSample::WrapY |RNFSample::WrapZ >,
-                &Field::Sample<RNFSample::WrapX |RNFSample::WrapY |RNFSample::ClampZ >,
-                &Field::Sample<RNFSample::Cubic>,
-                &Field::Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::ClampY|RNFSample::ClampZ>,
-                &Field::Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::ClampY|RNFSample::ClampZ>,
-                &Field::Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::WrapY |RNFSample::ClampZ>,
-                &Field::Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::ClampY|RNFSample::WrapZ >,
-                &Field::Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::WrapY |RNFSample::WrapZ >,
-                &Field::Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::WrapY |RNFSample::ClampZ >
+                &Field::template Sample<0>,
+                &Field::template Sample<RNFSample::ClampX|RNFSample::ClampY|RNFSample::ClampZ>,
+                &Field::template Sample<RNFSample::WrapX |RNFSample::ClampY|RNFSample::ClampZ>,
+                &Field::template Sample<RNFSample::ClampX|RNFSample::WrapY |RNFSample::ClampZ>,
+                &Field::template Sample<RNFSample::ClampX|RNFSample::ClampY|RNFSample::WrapZ >,
+                &Field::template Sample<RNFSample::WrapX |RNFSample::WrapY |RNFSample::WrapZ >,
+                &Field::template Sample<RNFSample::WrapX |RNFSample::WrapY |RNFSample::ClampZ >,
+                &Field::template Sample<RNFSample::Cubic>,
+                &Field::template Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::ClampY|RNFSample::ClampZ>,
+                &Field::template Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::ClampY|RNFSample::ClampZ>,
+                &Field::template Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::WrapY |RNFSample::ClampZ>,
+                &Field::template Sample<RNFSample::Cubic|RNFSample::ClampX|RNFSample::ClampY|RNFSample::WrapZ >,
+                &Field::template Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::WrapY |RNFSample::WrapZ >,
+                &Field::template Sample<RNFSample::Cubic|RNFSample::WrapX |RNFSample::WrapY |RNFSample::ClampZ >
             };
             (void)fns;
             return 0;
@@ -906,7 +905,6 @@ namespace XLEMath
         InstantiateField<ScalarField3D<Eigen::VectorXf>>(),
         InstantiateField<VectorField3DSeparate<Eigen::VectorXf>>()
     };
-#endif
 
     template class ScalarField2D<Eigen::VectorXf>;
     template class VectorField2DSeparate<Eigen::VectorXf>;
