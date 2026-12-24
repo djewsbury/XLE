@@ -5,6 +5,7 @@
 // http://www.opensource.org/licenses/mit-license.php)
 
 #define _SILENCE_CXX17_NEGATORS_DEPRECATION_WARNING		// silence warning due to removed functions in C++17 (from Eigen library)
+#define _SILENCE_CXX17_RESULT_OF_DEPRECATION_WARNING
 
 #include "PoissonSolver.h"
 #include "PoissonSolverDetail.h"
@@ -40,9 +41,51 @@ namespace XLEMath
             // wrapped around
 
         if (A._dimensionality==2) {
-            const UInt2 bor(1,1);   // can't fill in the edges using this method
-            for (unsigned y=bor[1]; y<height-bor[1]; ++y) {
-                for (unsigned x=bor[0]; x<width-bor[0]; ++x) {
+
+            // top row
+            {
+                const unsigned i = 0;
+                auto v = b[i];
+                v -= A._a1 * xv[i+1];
+                v -= A._a1 * xv[i+width];
+                xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0c;
+            }
+            for (unsigned x=1; x<width-1; ++x) {
+                const unsigned i = x;
+                auto v = b[i];
+
+                v -= A._a1 * xv[i-1];
+                v -= A._a1 * xv[i+1];
+                v -= A._a1 * xv[i+width];
+
+                xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0ey;
+            }
+            {
+                const unsigned i = width-1;
+                auto v = b[i];
+                v -= A._a1 * xv[i-1];
+                v -= A._a1 * xv[i+width];
+                xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0c;
+            }
+
+            // middle rows
+            for (unsigned y=1; y<height-1; ++y) {
+
+                // left column
+                unsigned i = y*width;
+                {
+                    auto v = b[i];
+
+                    v -= A._a1 * xv[i+1];
+                    v -= A._a1 * xv[i-width];
+                    v -= A._a1 * xv[i+width];
+
+                    xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0ex;
+                }
+
+                // middle columns
+                ++i;
+                for (unsigned x=1; x<width-1; ++x, ++i) {
                     const unsigned i = y*width+x;
                     auto v = b[i];
 
@@ -53,7 +96,46 @@ namespace XLEMath
 
                     xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0;
                 }
+
+                // right column
+                {
+                    auto v = b[i];
+
+                    v -= A._a1 * xv[i-1];
+                    v -= A._a1 * xv[i-width];
+                    v -= A._a1 * xv[i+width];
+
+                    xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0ex;
+                }
+                assert(i==(y*width+width-1));
             }
+
+            // bottom row
+            {
+                const unsigned i = (height-1)*width;
+                auto v = b[i];
+                v -= A._a1 * xv[i+1];
+                v -= A._a1 * xv[i-width];
+                xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0c;
+            }
+            for (unsigned x=1; x<width-1; ++x) {
+                const unsigned i = (height-1)*width+x;
+                auto v = b[i];
+
+                v -= A._a1 * xv[i-std::min(x, 1u)];
+                v -= A._a1 * xv[i+std::min(width-1-x, 1u)];
+                v -= A._a1 * xv[i-width];
+
+                xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0ey;
+            }
+            {
+                const unsigned i = (height-1)*width+width-1;
+                auto v = b[i];
+                v -= A._a1 * xv[i-1];
+                v -= A._a1 * xv[i-width];
+                xv[i] = (1.f-relaxationFactor) * xv[i] + relaxationFactor * v / A._a0c;
+            }
+
         } else {
             const UInt3 bor(1,1,1);
             const auto depth = GetDepth(A);
