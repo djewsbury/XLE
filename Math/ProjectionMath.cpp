@@ -453,7 +453,7 @@ namespace XLEMath
         // This actually tests an axially aligned bounding box that just contains the sphere against the 
         // frustum. It's quick, but not completely accurate. But many cases can accurately be found to be
         // completely within, or completely without, by using this method
-        auto quickTest = XLEMath::TestAABB(
+        auto quickTest = XLEMath::TestAABB_Aligned(
             _localToProjection, 
             centerPoint - Float3{radius, radius, radius},
             centerPoint + Float3{radius, radius, radius},
