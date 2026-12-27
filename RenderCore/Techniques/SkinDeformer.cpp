@@ -642,7 +642,7 @@ namespace RenderCore { namespace Techniques
 			iaParams._staticVertexAttachmentsStride = skelVBStride;
 			_skinIAParams.push_back(iaParams);
 
-			staticDataLoadRequests.push_back({_modelScaffold, skelVb._offset, skelVb._size});
+			staticDataLoadRequests.push_back({_modelScaffold, skelVBIterator, skelVb._offset, skelVb._size});
 			skelVBIterator += skelVb._size;
 		}
 		_jointMatricesInstanceStride = jointMatrixBufferCount;

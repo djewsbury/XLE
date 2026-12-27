@@ -646,7 +646,7 @@ namespace RenderCore { namespace Techniques
 				requiresGPUStaticDataLoad);
 
 			if (requiresGPUStaticDataLoad) {
-				bufferIterators._gpuStaticDataLoadRequests.push_back({modelScaffold, vbData->_offset, vbData->_size});
+				bufferIterators._gpuStaticDataLoadRequests.push_back({modelScaffold, bufferIterators._bufferIterators[VB_GPUStaticData], vbData->_offset, vbData->_size});
 				bufferIterators._bufferIterators[VB_GPUStaticData] += vbData->_size;
 			}
 
