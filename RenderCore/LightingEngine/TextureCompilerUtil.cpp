@@ -555,24 +555,22 @@ namespace RenderCore { namespace LightingEngine
 
 	std::shared_ptr<BufferUploads::IAsyncDataSource> GenerateFromSamplingComputeShader(StringSection<> shader, const TextureDesc& targetDesc, unsigned totalSampleCount, unsigned idealCmdListCostMS, unsigned maxSamplesPerCmdList)
 	{
-		auto threadContext = Techniques::GetThreadContext();
-		
 		UniformsStreamInterface usi;
 		usi.BindResourceView(0, "Output"_h);
 		usi.BindImmediateData(0, "ControlUniforms"_h);
 
  		auto computeOpFuture = Techniques::CreateComputeOperator(
-			std::make_shared<Techniques::PipelineCollection>(threadContext->GetDevice()),
+			std::make_shared<Techniques::PipelineCollection>(Techniques::Services::GetInstance().GetDevicePtr()),
 			shader, {}, TOOLSHELPER_OPERATORS_PIPELINE ":ComputeMain");
+		computeOpFuture->StallWhilePending();
+		auto computeOp = computeOpFuture->Actualize();
 
+		auto threadContext = Techniques::GetThreadContext();
 		auto& metalContext = *Metal::DeviceContext::Get(*threadContext);
 		auto outputRes = threadContext->GetDevice()->CreateResource(CreateDesc(BindFlag::UnorderedAccess|BindFlag::TransferSrc, targetDesc), "texture-compiler");
 		Metal::CompleteInitialization(metalContext, {outputRes.get()});
 		if (auto* threadContextVulkan = (RenderCore::IThreadContextVulkan*)threadContext->QueryInterface(TypeHashCode<RenderCore::IThreadContextVulkan>))
 			threadContextVulkan->AttachNameToCommandList(s_equRectFilterName);
-
-		computeOpFuture->StallWhilePending();
-		auto computeOp = computeOpFuture->Actualize();
 
 		threadContext->GetDevice()->Stall();		// sync with GPU, because of timing work below
 
@@ -641,24 +639,22 @@ namespace RenderCore { namespace LightingEngine
 		StringSection<> shader,
 		const TextureDesc& targetDesc)
 	{
-		auto threadContext = Techniques::GetThreadContext();
-		
 		UniformsStreamInterface usi;
 		usi.BindResourceView(0, "Output"_h);
 		usi.BindImmediateData(0, "ControlUniforms"_h);
 
  		auto computeOpFuture = Techniques::CreateComputeOperator(
-			std::make_shared<Techniques::PipelineCollection>(threadContext->GetDevice()),
+			std::make_shared<Techniques::PipelineCollection>(Techniques::Services::GetInstance().GetDevicePtr()),
 			shader, {}, TOOLSHELPER_OPERATORS_PIPELINE ":ComputeMain");
+		computeOpFuture->StallWhilePending();
+		auto computeOp = computeOpFuture->Actualize();
 
+		auto threadContext = Techniques::GetThreadContext();
 		auto& metalContext = *Metal::DeviceContext::Get(*threadContext);
 		auto outputRes = threadContext->GetDevice()->CreateResource(CreateDesc(BindFlag::UnorderedAccess|BindFlag::TransferSrc, targetDesc), "texture-compiler");
 		Metal::CompleteInitialization(metalContext, {outputRes.get()});
 		if (auto* threadContextVulkan = (RenderCore::IThreadContextVulkan*)threadContext->QueryInterface(TypeHashCode<RenderCore::IThreadContextVulkan>))
 			threadContextVulkan->AttachNameToCommandList(s_equRectFilterName);
-
-		computeOpFuture->StallWhilePending();
-		auto computeOp = computeOpFuture->Actualize();
 
 		// run the actual compute shader once per output pixel
 		for (unsigned mip=0; mip<targetDesc._mipCount; ++mip) {
@@ -712,6 +708,8 @@ namespace RenderCore { namespace LightingEngine
  		auto computeOpFuture = Techniques::CreateComputeOperator(
 			std::make_shared<Techniques::PipelineCollection>(device),
 			shader, {}, TOOLSHELPER_OPERATORS_PIPELINE ":ComputeMain");
+		computeOpFuture->StallWhilePending();
+		auto computeOp = computeOpFuture->Actualize();
 
 		auto stagingResource = Techniques::CreateStagingResourceImmediately(*device, dataSrc);
 		auto threadContext = Techniques::GetThreadContext();
@@ -725,9 +723,6 @@ namespace RenderCore { namespace LightingEngine
 		Metal::CompleteInitialization(metalContext, {outputRes.get()});
 		if (auto* threadContextVulkan = (RenderCore::IThreadContextVulkan*)threadContext->QueryInterface(TypeHashCode<RenderCore::IThreadContextVulkan>))
 			threadContextVulkan->AttachNameToCommandList(s_equRectFilterName);
-
-		computeOpFuture->StallWhilePending();
-		auto computeOp = computeOpFuture->Actualize();
 
 		// run the actual compute shader once per output pixel
 		for (unsigned mip=0; mip<targetDesc._mipCount; ++mip) {
