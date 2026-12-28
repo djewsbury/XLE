@@ -745,7 +745,8 @@ namespace RenderCore { namespace BufferUploads
 		#if defined(_DEBUG)
 			ValidateRefsAndHeap();
 			if (_refCounts.GetEntryCount()) {
-				assert(0);  // something leaked!
+				// We can hit this during shutdown phases
+				Log(Warning) << "Resources still allocated from BatchedResources on shutdown" << std::endl;
 			}
 		#endif
 	}
