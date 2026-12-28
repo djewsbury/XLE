@@ -668,7 +668,12 @@ namespace RenderCore { namespace Techniques
 	{
 		assert(!_alivePacketCount);
 		assert(!_aliveDeformerCount);		// deformers hold a raw pointer back to the pool; so they must be destroyed before the pool
-		_currentFrameAttachedStorage.clear();
+		if (!_currentFrameAttachedStorage.empty()) {
+			auto producerMarker = _asyncTracker->GetProducerMarker();
+			for (auto& storage:_currentFrameAttachedStorage)
+				storage.OnSubmitToQueue(producerMarker);
+			_currentFrameAttachedStorage.clear();
+		}
 	}
 
 	static uint64_t s_nextDeformAcceleratorPool = 1;
