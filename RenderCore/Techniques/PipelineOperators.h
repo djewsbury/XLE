@@ -47,32 +47,24 @@ namespace RenderCore { namespace Techniques
 		virtual void Dispatch(ParsingContext&, unsigned countX, unsigned countY, unsigned countZ, const UniformsStreamInterface*, const UniformsStream&, const UniformsStreamInterface*, const UniformsStream&, IteratorRange<const IDescriptorSet* const*> = {}) = 0;
 		virtual void Dispatch(IThreadContext&, unsigned countX, unsigned countY, unsigned countZ, const UniformsStreamInterface*, const UniformsStream&, const UniformsStreamInterface*, const UniformsStream&, IteratorRange<const IDescriptorSet* const*> = {}) = 0;
 
-		struct DispatchGroupHelper;
-		virtual DispatchGroupHelper BeginDispatches(ParsingContext&, const UniformsStreamInterface* =nullptr, const UniformsStream& ={}, IteratorRange<const IDescriptorSet* const*> = {}, uint64_t pushConstantsBinding = 0) = 0;
-		virtual DispatchGroupHelper BeginDispatches(IThreadContext&, const UniformsStreamInterface* =nullptr, const UniformsStream& ={}, IteratorRange<const IDescriptorSet* const*> = {}, uint64_t pushConstantsBinding = 0) = 0;
+		struct SubEncoder
+		{
+			void Dispatch(unsigned countX, unsigned countY, unsigned countZ, IteratorRange<const void*> pushConstants = {});
+			void DispatchIndirect(const IResource& indirectArgsBuffer, unsigned offset = 0, IteratorRange<const void*> pushConstants = {});
+			void EndDispatches();
+
+			SubEncoder(SubEncoder&&) = delete;
+			SubEncoder& operator=(SubEncoder&&) = delete;
+			SubEncoder();
+			~SubEncoder();
+		};
+		virtual std::unique_ptr<SubEncoder, void(*)(SubEncoder*)> BeginDispatches(ParsingContext&, const UniformsStreamInterface* =nullptr, const UniformsStream& ={}, IteratorRange<const IDescriptorSet* const*> = {}, uint64_t pushConstantsBinding = 0) = 0;
+		virtual std::unique_ptr<SubEncoder, void(*)(SubEncoder*)> BeginDispatches(IThreadContext&, const UniformsStreamInterface* =nullptr, const UniformsStream& ={}, IteratorRange<const IDescriptorSet* const*> = {}, uint64_t pushConstantsBinding = 0) = 0;
 		
 		virtual const Assets::PredefinedPipelineLayout& GetPredefinedPipelineLayout() const = 0;
 		
 		virtual ::Assets::DependencyValidation GetDependencyValidation() const = 0;
 		virtual ~IComputeShaderOperator();
-
-		// used by DispatchGroupHelper
-		virtual void EndDispatches() = 0;
-		virtual void Dispatch(unsigned countX, unsigned countY, unsigned countZ, IteratorRange<const void*> pushConstants = {}) = 0;
-		virtual void DispatchIndirect(const IResource& indirectArgsBuffer, unsigned offset = 0, IteratorRange<const void*> pushConstants = {}) = 0;
-	};
-
-	struct IComputeShaderOperator::DispatchGroupHelper
-	{
-		void Dispatch(unsigned countX, unsigned countY, unsigned countZ, IteratorRange<const void*> pushConstants = {});
-		void DispatchIndirect(const IResource& indirectArgsBuffer, unsigned offset = 0, IteratorRange<const void*> pushConstants = {});
-		void EndDispatches();
-
-		~DispatchGroupHelper();
-		DispatchGroupHelper(DispatchGroupHelper&&);
-		DispatchGroupHelper& operator=(DispatchGroupHelper&&);
-		DispatchGroupHelper(IComputeShaderOperator* op=nullptr);
-		IComputeShaderOperator* _operator = nullptr;
 	};
 
 	class RenderPassInstance;
@@ -160,39 +152,4 @@ namespace RenderCore { namespace Techniques
 		const ParameterBox& selectors = {},
 		const PipelineLayoutOptions& = {});
 
-/////////////////////////////////////////////////////////////////////////////////////////////
-
-	inline void IComputeShaderOperator::DispatchGroupHelper::Dispatch(unsigned countX, unsigned countY, unsigned countZ, IteratorRange<const void*> pushConstants)
-	{
-		assert(_operator);
-		_operator->Dispatch(countX, countY, countZ, pushConstants);
-	}
-	inline void IComputeShaderOperator::DispatchGroupHelper::DispatchIndirect(const IResource& indirectArgsBuffer, unsigned offset, IteratorRange<const void*> pushConstants)
-	{
-		assert(_operator);
-		_operator->DispatchIndirect(indirectArgsBuffer, offset, pushConstants);
-	}
-	inline void IComputeShaderOperator::DispatchGroupHelper::EndDispatches()
-	{
-		assert(_operator);
-		_operator->EndDispatches();
-		_operator = nullptr;
-	}
-	
-	inline IComputeShaderOperator::DispatchGroupHelper::DispatchGroupHelper(IComputeShaderOperator* op) : _operator(op) {}
-	inline IComputeShaderOperator::DispatchGroupHelper::~DispatchGroupHelper() { if (_operator) _operator->EndDispatches(); }
-	inline IComputeShaderOperator::DispatchGroupHelper::DispatchGroupHelper(IComputeShaderOperator::DispatchGroupHelper&& moveFrom)
-	{
-		_operator = moveFrom._operator;
-		moveFrom._operator = nullptr;
-	}
-	inline IComputeShaderOperator::DispatchGroupHelper& IComputeShaderOperator::DispatchGroupHelper::operator=(IComputeShaderOperator::DispatchGroupHelper&& moveFrom)
-	{
-		if (&moveFrom != this) {
-			if (_operator) _operator->EndDispatches();
-			_operator = moveFrom._operator;
-			moveFrom._operator = nullptr;
-		}
-		return *this;
-	}
 }}

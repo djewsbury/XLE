@@ -330,7 +330,7 @@ namespace RenderCore { namespace LightingEngine
 					auto passCount = (mipDesc._width+7)/8 * (mipDesc._height+7)/8 * 6;
 					for (unsigned p=0; p<passCount; ++p) {
 						struct FilterPassParams { unsigned _mipIndex, _passIndex, _passCount, _dummy; } filterPassParams { mip, p, passCount, 0 };
-						dispatchGroup.Dispatch(1, 1, 1, MakeOpaqueIteratorRange(filterPassParams));
+						dispatchGroup->Dispatch(1, 1, 1, MakeOpaqueIteratorRange(filterPassParams));
 						++completedDispatchCount; if (opHelper) opHelper.SetProgress(completedDispatchCount, totalDispatchCount);
 					}
 				} else if (filter == EquirectFilterMode::ToCubeMapBokeh) {
@@ -344,7 +344,7 @@ namespace RenderCore { namespace LightingEngine
 							samplingShaderHelper.ConfigureNextDispatch(),
 						};
 
-						dispatchGroup.Dispatch((mipDesc._width+8-1)/8, (mipDesc._height+8-1)/8, 6, MakeOpaqueIteratorRange(controlUniforms));
+						dispatchGroup->Dispatch((mipDesc._width+8-1)/8, (mipDesc._height+8-1)/8, 6, MakeOpaqueIteratorRange(controlUniforms));
 
 						if ((mip+1) == targetDesc._mipCount && samplingShaderHelper.Finished()) break;		// exit now to avoid a tiny cmd list after the last dispatch
 
@@ -358,7 +358,7 @@ namespace RenderCore { namespace LightingEngine
 
 				} else {
 					assert(filter == EquirectFilterMode::ProjectToSphericalHarmonic);
-					dispatchGroup.Dispatch(targetDesc._width, 1, 1);
+					dispatchGroup->Dispatch(targetDesc._width, 1, 1);
 					++completedDispatchCount; if (opHelper) opHelper.SetProgress(completedDispatchCount, totalDispatchCount);
 				}
 

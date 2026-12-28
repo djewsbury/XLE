@@ -291,7 +291,7 @@ namespace RenderCore { namespace LightingEngine
 				0, nullptr);
 		}
 
-		_intersect->BeginDispatches(*iterator._parsingContext, &_usi, us).DispatchIndirect(*_indirectArgsBuffer);
+		_intersect->BeginDispatches(*iterator._parsingContext, &_usi, us)->DispatchIndirect(*_indirectArgsBuffer);
 
 		{
 			auto* res = iterator._rpi.GetNonFrameBufferAttachmentView(s_nfb_intSRV)->GetResource().get();

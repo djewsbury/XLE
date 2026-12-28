@@ -275,214 +275,181 @@ namespace RenderCore { namespace Techniques
 
 		void BeginDispatchesInternal(
 			ParsingContext& parsingContext,
+			RenderCore::Metal::ComputeEncoder& activeEncoder,
+			RenderCore::Metal::CapturedStates& capturedStates,
 			const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets,
 			uint64_t pushConstantsBinding = 0)
 		{
-			assert(!_betweenBeginEnd);
 			auto& sysUsi = parsingContext.GetUniformDelegateManager()->GetInterfaceCompute();
 			UniformsStreamInterface pushConstantsUSI;
 			if (pushConstantsBinding) pushConstantsUSI.BindImmediateData(0, pushConstantsBinding);
 			auto& boundUniforms = _boundUniforms.Get(*_pipeline, sysUsi, usi?*usi:s_usiNull, pushConstantsUSI);
 
 			auto& metalContext = *Metal::DeviceContext::Get(parsingContext.GetThreadContext());
-			_activeEncoder = {};
-			auto newEncoder = metalContext.BeginComputeEncoder(*_pipelineLayout);
-			_capturedStates = {};
-			newEncoder.BeginStateCapture(_capturedStates);
+			capturedStates = {};
+			activeEncoder = {};
+			activeEncoder = metalContext.BeginComputeEncoder(*_pipelineLayout);
+			activeEncoder.BeginStateCapture(capturedStates);
 
-			ApplyUniformsCompute(*parsingContext.GetUniformDelegateManager(), metalContext, newEncoder, parsingContext, boundUniforms, 0);
+			ApplyUniformsCompute(*parsingContext.GetUniformDelegateManager(), metalContext, activeEncoder, parsingContext, boundUniforms, 0);
 			if (!descSets.empty())
-				boundUniforms.ApplyDescriptorSets(metalContext, newEncoder, descSets, 1);
-			boundUniforms.ApplyLooseUniforms(metalContext, newEncoder, us, 1);
-			_activeEncoder = std::move(newEncoder);
-			_betweenBeginEnd = true;
+				boundUniforms.ApplyDescriptorSets(metalContext, activeEncoder, descSets, 1);
+			boundUniforms.ApplyLooseUniforms(metalContext, activeEncoder, us, 1);
 		}
 
 		void BeginDispatchesInternal(
 			IThreadContext& threadContext, 
+			RenderCore::Metal::ComputeEncoder& activeEncoder,
+			RenderCore::Metal::CapturedStates& capturedStates,
 			const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets, 
 			uint64_t pushConstantsBinding = 0)
 		{
-			assert(!_betweenBeginEnd);
 			UniformsStreamInterface pushConstantsUSI;
 			if (pushConstantsBinding) pushConstantsUSI.BindImmediateData(0, pushConstantsBinding);
 			auto& boundUniforms = _boundUniforms.Get(*_pipeline, {}, usi?*usi:s_usiNull, pushConstantsUSI);
 			auto& metalContext = *Metal::DeviceContext::Get(threadContext);
-			_activeEncoder = {};
-			auto newEncoder = metalContext.BeginComputeEncoder(*_pipelineLayout);
-			_capturedStates = {};
-			newEncoder.BeginStateCapture(_capturedStates);
+			capturedStates = {};
+			activeEncoder = {};
+			activeEncoder = metalContext.BeginComputeEncoder(*_pipelineLayout);
+			activeEncoder.BeginStateCapture(capturedStates);
 			if (!descSets.empty())
-				boundUniforms.ApplyDescriptorSets(metalContext, newEncoder, descSets, 1);
-			boundUniforms.ApplyLooseUniforms(metalContext, newEncoder, us, 1);
-			_activeEncoder = std::move(newEncoder);
-			_betweenBeginEnd = true;
+				boundUniforms.ApplyDescriptorSets(metalContext, activeEncoder, descSets, 1);
+			boundUniforms.ApplyLooseUniforms(metalContext, activeEncoder, us, 1);
 		}
 
 		void BeginDispatchesInternal(
 			ParsingContext& parsingContext,
+			RenderCore::Metal::ComputeEncoder& activeEncoder,
+			RenderCore::Metal::CapturedStates& capturedStates,
 			const UniformsStreamInterface* usi0, const UniformsStream& us0,
 			const UniformsStreamInterface* usi1, const UniformsStream& us1,
 			IteratorRange<const IDescriptorSet* const*> descSets,
 			uint64_t pushConstantsBinding = 0)
 		{
 			assert(usi0); assert(usi1);		// if you're using this variant, you should pass both
-			assert(!_betweenBeginEnd);
 			auto& sysUsi = parsingContext.GetUniformDelegateManager()->GetInterfaceCompute();
 			UniformsStreamInterface pushConstantsUSI;
 			if (pushConstantsBinding) pushConstantsUSI.BindImmediateData(0, pushConstantsBinding);
 			auto& boundUniforms = _boundUniforms.Get(*_pipeline, sysUsi, *usi0, *usi1, pushConstantsUSI);
 
 			auto& metalContext = *Metal::DeviceContext::Get(parsingContext.GetThreadContext());
-			_activeEncoder = {};
-			auto newEncoder = metalContext.BeginComputeEncoder(*_pipelineLayout);
-			_capturedStates = {};
-			newEncoder.BeginStateCapture(_capturedStates);
+			capturedStates = {};
+			activeEncoder = {};
+			activeEncoder = metalContext.BeginComputeEncoder(*_pipelineLayout);
+			activeEncoder.BeginStateCapture(capturedStates);
 
-			ApplyUniformsCompute(*parsingContext.GetUniformDelegateManager(), metalContext, newEncoder, parsingContext, boundUniforms, 0);
+			ApplyUniformsCompute(*parsingContext.GetUniformDelegateManager(), metalContext, activeEncoder, parsingContext, boundUniforms, 0);
 			if (!descSets.empty()) {
-				boundUniforms.ApplyDescriptorSets(metalContext, newEncoder, descSets, 1);
-				boundUniforms.ApplyDescriptorSets(metalContext, newEncoder, descSets, 2);
+				boundUniforms.ApplyDescriptorSets(metalContext, activeEncoder, descSets, 1);
+				boundUniforms.ApplyDescriptorSets(metalContext, activeEncoder, descSets, 2);
 			}
-			boundUniforms.ApplyLooseUniforms(metalContext, newEncoder, us0, 1);
-			boundUniforms.ApplyLooseUniforms(metalContext, newEncoder, us1, 2);
-			_activeEncoder = std::move(newEncoder);
-			_betweenBeginEnd = true;
+			boundUniforms.ApplyLooseUniforms(metalContext, activeEncoder, us0, 1);
+			boundUniforms.ApplyLooseUniforms(metalContext, activeEncoder, us1, 2);
 		}
 
 		void BeginDispatchesInternal(
-			IThreadContext& threadContext, 
+			IThreadContext& threadContext,
+			RenderCore::Metal::ComputeEncoder& activeEncoder,
+			RenderCore::Metal::CapturedStates& capturedStates,
 			const UniformsStreamInterface* usi0, const UniformsStream& us0,
 			const UniformsStreamInterface* usi1, const UniformsStream& us1,
 			IteratorRange<const IDescriptorSet* const*> descSets, 
 			uint64_t pushConstantsBinding = 0)
 		{
 			assert(usi0); assert(usi1);		// if you're using this variant, you should pass both
-			assert(!_betweenBeginEnd);
 			UniformsStreamInterface pushConstantsUSI;
 			if (pushConstantsBinding) pushConstantsUSI.BindImmediateData(0, pushConstantsBinding);
 			auto& boundUniforms = _boundUniforms.Get(*_pipeline, {}, *usi0, *usi1, pushConstantsUSI);
 			auto& metalContext = *Metal::DeviceContext::Get(threadContext);
-			_activeEncoder = {};
-			auto newEncoder = metalContext.BeginComputeEncoder(*_pipelineLayout);
-			_capturedStates = {};
-			newEncoder.BeginStateCapture(_capturedStates);
+			capturedStates = {};
+			activeEncoder = {};
+			activeEncoder = metalContext.BeginComputeEncoder(*_pipelineLayout);
+			activeEncoder.BeginStateCapture(capturedStates);
+
 			if (!descSets.empty()) {
-				boundUniforms.ApplyDescriptorSets(metalContext, newEncoder, descSets, 1);
-				boundUniforms.ApplyDescriptorSets(metalContext, newEncoder, descSets, 2);
+				boundUniforms.ApplyDescriptorSets(metalContext, activeEncoder, descSets, 1);
+				boundUniforms.ApplyDescriptorSets(metalContext, activeEncoder, descSets, 2);
 			}
-			boundUniforms.ApplyLooseUniforms(metalContext, newEncoder, us0, 1);
-			boundUniforms.ApplyLooseUniforms(metalContext, newEncoder, us1, 2);
-			_activeEncoder = std::move(newEncoder);
-			_betweenBeginEnd = true;
+			boundUniforms.ApplyLooseUniforms(metalContext, activeEncoder, us0, 1);
+			boundUniforms.ApplyLooseUniforms(metalContext, activeEncoder, us1, 2);
 		}
 
-		virtual DispatchGroupHelper BeginDispatches(
+		virtual void Dispatch(
+			ParsingContext& parsingContext,
+			unsigned countX, unsigned countY, unsigned countZ, 
+			const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets) override
+		{
+			RenderCore::Metal::ComputeEncoder activeEncoder;
+			RenderCore::Metal::CapturedStates capturedStates;
+			BeginDispatchesInternal(parsingContext, activeEncoder, capturedStates, usi, us, descSets);
+			activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
+		}
+
+		virtual void Dispatch(
+			IThreadContext& threadContext,
+			unsigned countX, unsigned countY, unsigned countZ,
+			const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets) override
+		{
+			RenderCore::Metal::ComputeEncoder activeEncoder;
+			RenderCore::Metal::CapturedStates capturedStates;
+			BeginDispatchesInternal(threadContext, activeEncoder, capturedStates, usi, us, descSets);
+			activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
+		}
+
+		virtual void Dispatch(
+			ParsingContext& parsingContext,
+			unsigned countX, unsigned countY, unsigned countZ, 
+			const UniformsStreamInterface* usi0, const UniformsStream& us0,
+			const UniformsStreamInterface* usi1, const UniformsStream& us1,
+			IteratorRange<const IDescriptorSet* const*> descSets) override
+		{
+			RenderCore::Metal::ComputeEncoder activeEncoder;
+			RenderCore::Metal::CapturedStates capturedStates;
+			BeginDispatchesInternal(parsingContext, activeEncoder, capturedStates, usi0, us0, usi1, us1, descSets);
+			activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
+		}
+
+		virtual void Dispatch(
+			IThreadContext& threadContext,
+			unsigned countX, unsigned countY, unsigned countZ,
+			const UniformsStreamInterface* usi0, const UniformsStream& us0,
+			const UniformsStreamInterface* usi1, const UniformsStream& us1,
+			IteratorRange<const IDescriptorSet* const*> descSets) override
+		{
+			RenderCore::Metal::ComputeEncoder activeEncoder;
+			RenderCore::Metal::CapturedStates capturedStates;
+			BeginDispatchesInternal(threadContext, activeEncoder, capturedStates, usi0, us0, usi1, us1, descSets);
+			activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
+		}
+
+		struct RealSubEncoder
+		{
+			RenderCore::Metal::ComputeEncoder _activeEncoder;
+			RenderCore::Metal::CapturedStates _capturedStates;
+			ComputeOperator* _attachedOperator = nullptr;
+		};
+
+		virtual std::unique_ptr<SubEncoder, void(*)(SubEncoder*)> BeginDispatches(
 			ParsingContext& parsingContext,
 			const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets,
 			uint64_t pushConstantsBinding = 0) override
 		{
-			BeginDispatchesInternal(parsingContext, usi, us, descSets, pushConstantsBinding);
-			return DispatchGroupHelper{this};
+			auto subEncoder = std::make_unique<RealSubEncoder>();
+			subEncoder->_attachedOperator = this;
+			BeginDispatchesInternal(parsingContext, subEncoder->_activeEncoder, subEncoder->_capturedStates, usi, us, descSets, pushConstantsBinding);
+			return std::unique_ptr<SubEncoder, void(*)(SubEncoder*)>(
+				(SubEncoder*)subEncoder.release(),
+				[](SubEncoder* ptr) { delete (RealSubEncoder*)ptr; });
 		}
 
-		virtual DispatchGroupHelper BeginDispatches(IThreadContext& threadContext, const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets, uint64_t pushConstantsBinding = 0) override
+		virtual std::unique_ptr<SubEncoder, void(*)(SubEncoder*)> BeginDispatches(IThreadContext& threadContext, const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets, uint64_t pushConstantsBinding = 0) override
 		{
-			BeginDispatchesInternal(threadContext, usi, us, descSets, pushConstantsBinding);
-			return DispatchGroupHelper{this};
-		}
-
-		virtual void EndDispatches() override
-		{
-			assert(_betweenBeginEnd);
-			_activeEncoder = {};
-			_betweenBeginEnd = false;
-		}
-
-		virtual void Dispatch(
-			ParsingContext& parsingContext,
-			unsigned countX, unsigned countY, unsigned countZ, 
-			const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets) override
-		{
-			TRY {
-				BeginDispatchesInternal(parsingContext, usi, us, descSets);
-				_activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
-			} CATCH(...) {
-				_activeEncoder = {};
-				_betweenBeginEnd = false;
-				throw;
-			} CATCH_END
-			_activeEncoder = {};
-			_betweenBeginEnd = false;
-		}
-
-		virtual void Dispatch(
-			IThreadContext& threadContext,
-			unsigned countX, unsigned countY, unsigned countZ,
-			const UniformsStreamInterface* usi, const UniformsStream& us, IteratorRange<const IDescriptorSet* const*> descSets) override
-		{
-			TRY {
-				BeginDispatchesInternal(threadContext, usi, us, descSets);
-				_activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
-			} CATCH(...) {
-				_activeEncoder = {};
-				_betweenBeginEnd = false;
-				throw;
-			} CATCH_END
-			_activeEncoder = {};
-			_betweenBeginEnd = false;
-		}
-
-		virtual void Dispatch(
-			ParsingContext& parsingContext,
-			unsigned countX, unsigned countY, unsigned countZ, 
-			const UniformsStreamInterface* usi0, const UniformsStream& us0,
-			const UniformsStreamInterface* usi1, const UniformsStream& us1,
-			IteratorRange<const IDescriptorSet* const*> descSets) override
-		{
-			TRY {
-				BeginDispatchesInternal(parsingContext, usi0, us0, usi1, us1, descSets);
-				_activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
-			} CATCH(...) {
-				_activeEncoder = {};
-				_betweenBeginEnd = false;
-				throw;
-			} CATCH_END
-			_activeEncoder = {};
-			_betweenBeginEnd = false;
-		}
-
-		virtual void Dispatch(
-			IThreadContext& threadContext,
-			unsigned countX, unsigned countY, unsigned countZ,
-			const UniformsStreamInterface* usi0, const UniformsStream& us0,
-			const UniformsStreamInterface* usi1, const UniformsStream& us1,
-			IteratorRange<const IDescriptorSet* const*> descSets) override
-		{
-			TRY {
-				BeginDispatchesInternal(threadContext, usi0, us0, usi1, us1, descSets);
-				_activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
-			} CATCH(...) {
-				_activeEncoder = {};
-				_betweenBeginEnd = false;
-				throw;
-			} CATCH_END
-			_activeEncoder = {};
-			_betweenBeginEnd = false;
-		}
-
-		virtual void Dispatch(unsigned countX, unsigned countY, unsigned countZ, IteratorRange<const void*> pushConstants) override
-		{
-			assert(_betweenBeginEnd);
-			if (!pushConstants.empty())
-				_activeEncoder.PushConstants(VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
-			_activeEncoder.Dispatch(*_pipeline, countX, countY, countZ);
-		}
-
-		virtual void DispatchIndirect(const IResource& indirectArgsBuffer, unsigned offset, IteratorRange<const void*> pushConstants) override
-		{
-			assert(_betweenBeginEnd);
-			_activeEncoder.DispatchIndirect(*_pipeline, indirectArgsBuffer, offset);
+			auto subEncoder = std::make_unique<RealSubEncoder>();
+			subEncoder->_attachedOperator = this;
+			BeginDispatchesInternal(threadContext, subEncoder->_activeEncoder, subEncoder->_capturedStates, usi, us, descSets, pushConstantsBinding);
+			return std::unique_ptr<SubEncoder, void(*)(SubEncoder*)>(
+				(SubEncoder*)subEncoder.release(),
+				[](SubEncoder* ptr) { delete (RealSubEncoder*)ptr; });
 		}
 
 		virtual const Assets::PredefinedPipelineLayout& GetPredefinedPipelineLayout() const override
@@ -534,11 +501,30 @@ namespace RenderCore { namespace Techniques
 						computeShader, selectors);
 				});
 		}
-
-		RenderCore::Metal::ComputeEncoder _activeEncoder;
-		RenderCore::Metal::CapturedStates _capturedStates;
-		bool _betweenBeginEnd = false;
 	};
+
+	void IComputeShaderOperator::SubEncoder::EndDispatches()
+	{
+		auto* realThis = (ComputeOperator::RealSubEncoder*)this;
+		realThis->_activeEncoder = {};
+	}
+
+	void IComputeShaderOperator::SubEncoder::Dispatch(unsigned countX, unsigned countY, unsigned countZ, IteratorRange<const void*> pushConstants)
+	{
+		auto* realThis = (ComputeOperator::RealSubEncoder*)this;
+		if (!pushConstants.empty())
+			realThis->_activeEncoder.PushConstants(VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
+		realThis->_activeEncoder.Dispatch(*realThis->_attachedOperator->_pipeline, countX, countY, countZ);
+	}
+
+	void IComputeShaderOperator::SubEncoder::DispatchIndirect(const IResource& indirectArgsBuffer, unsigned offset, IteratorRange<const void*> pushConstants)
+	{
+		auto* realThis = (ComputeOperator::RealSubEncoder*)this;
+		realThis->_activeEncoder.DispatchIndirect(*realThis->_attachedOperator->_pipeline, indirectArgsBuffer, offset);
+	}
+
+	IComputeShaderOperator::SubEncoder::SubEncoder() { assert(0); }		// these shouldn't be called. SubEncoder is a dummy type intended to hide ComputeOperator::RealSubEncoder
+	IComputeShaderOperator::SubEncoder::~SubEncoder() { assert(0); }
 
 	::Assets::PtrToMarkerPtr<IComputeShaderOperator> CreateComputeOperator(
 		const std::shared_ptr<PipelineCollection>& pool,
