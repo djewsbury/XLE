@@ -629,7 +629,15 @@ namespace Assets
 	: _store(std::move(store))
 	{ 
 	}
-	IntermediateCompilers::~IntermediateCompilers() {}
+
+	IntermediateCompilers::~IntermediateCompilers()
+	{
+		// Ideally we want all markers and delegates to be cleared by this point. Sometimes the markers can hold pointers to memory and code from
+		// dlls (and they are probably unloaded by now), so this can be point of failure related to shutdown order bugs
+		// Also if certain system objects (such as Techniques::DrawingApparatus) are leaked, they can cause compiler registrations to remain here
+		assert(_markers.empty());
+		assert(_delegates.empty());
+	}
 
 	IIntermediateCompileMarker::~IIntermediateCompileMarker() {}
 

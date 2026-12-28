@@ -3035,7 +3035,14 @@ namespace RenderCore { namespace Techniques
             } else {
                 r._matchingRules = a._matchingRules;
                 // matching rules must specify the format through some method --
-                assert(r._matchingRules._flagsSet & (uint32_t(AttachmentMatchingRules::Flags::FixedFormat)|uint32_t(AttachmentMatchingRules::Flags::SystemFormat)|uint32_t(AttachmentMatchingRules::Flags::CopyFormatFromSemantic)));
+                #if defined(_DEBUG)
+                    if ((r._matchingRules._flagsSet & (uint32_t(AttachmentMatchingRules::Flags::FixedFormat)|uint32_t(AttachmentMatchingRules::Flags::SystemFormat)|uint32_t(AttachmentMatchingRules::Flags::CopyFormatFromSemantic))) == 0) {
+                        Log(Warning) << "Attachment ";
+                        if (auto* dehash = AttachmentSemantics::TryDehash(r._semantic)) Log(Warning) << dehash;
+                        else Log(Warning) << "0x" << std::hex << r._semantic;
+                        Log(Warning) << " is used, but format cannot be inferred through any method. It may be missing a preregistration." << std::endl;
+                    }
+                #endif
             }
             r._initialLayout = a._firstAccessInitialLayout;
             if (r._initialLayout == ~0u)

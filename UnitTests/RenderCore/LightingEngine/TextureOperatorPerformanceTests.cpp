@@ -781,7 +781,7 @@ namespace UnitTests
 				auto dispatchHelper = gaussianFilterOperator->BeginDispatches(parsingContext, &gaussianFilterUsi, uniforms);
 				for (unsigned c=0; c<iterationCount; ++c) {
 					const unsigned blockSize = 16;
-					dispatchHelper.Dispatch(
+					dispatchHelper->Dispatch(
 						((workingRes[0]/2) + blockSize - 1) / blockSize,
 						((workingRes[1]/2) + blockSize - 1) / blockSize,
 						1);
