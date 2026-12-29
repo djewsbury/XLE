@@ -159,8 +159,8 @@ namespace RenderCore { namespace Techniques
 			void WriteGSPredicateCall(StringSection<> callName, const GraphLanguage::NodeGraphSignature& sig);
 
 			GraphLanguage::NodeGraphSignature WriteFragment(std::stringstream& str, StringSection<> name);
-			GraphLanguage::NodeGraphSignature WriteGSFragment(std::stringstream& str, StringSection<> name, unsigned vertexCount);
-			GraphLanguage::NodeGraphSignature WriteGSFragment_TriangleOutput(std::stringstream& str, StringSection<> name);
+			GraphLanguage::NodeGraphSignature WriteGSFragment_PointInput(std::stringstream& str, StringSection<> name, unsigned vertexCount);
+			GraphLanguage::NodeGraphSignature WriteGSFragment_TriangleInput(std::stringstream& str, StringSection<> name);
 
 			bool HasAttributeFor(StringSection<> semantic, unsigned semanticIdx);
 
@@ -229,8 +229,7 @@ namespace RenderCore { namespace Techniques
 			if (attribute._gsVertexCount == 0) {
 				str << attribute._name;
 			} else {
-				assert(gsInputVertex < attribute._gsVertexCount);
-				str << "input[" << gsInputVertex << "]." << attribute._name;
+				str << "input[" << std::min(gsInputVertex, attribute._gsVertexCount-1) << "]." << attribute._name;
 			}
 
 			if (attribute._type != requiredType) str << ")";
@@ -272,7 +271,7 @@ namespace RenderCore { namespace Techniques
 					_body << "\t" << p._type << " " << newName << ";" << std::endl;
 					*i = WorkingAttributeWithName{s.first, s.second, p._type, newName};
 				}
-				if (i->_gsVertexCount > 0) temp << "input[" << gsInputVertexIdx << "].";
+				if (i->_gsVertexCount > 0) temp << "input[" << std::min(gsInputVertexIdx, i->_gsVertexCount-1) << "].";
 				temp << i->_name;
 			}
 		}
@@ -347,7 +346,7 @@ namespace RenderCore { namespace Techniques
 		static const char* s_VSToGS = "VS_TO_GS";
 		static const char* s_GSToPS = "GS_TO_PS";
 
-		GraphLanguage::NodeGraphSignature FragmentWriter::WriteGSFragment(std::stringstream& str, StringSection<> name, unsigned vertexCount)
+		GraphLanguage::NodeGraphSignature FragmentWriter::WriteGSFragment_PointInput(std::stringstream& str, StringSection<> name, unsigned vertexCount)
 		{
 			// (note -- some SV_ values might still need to be direct function parameters?)
 			str << "struct " << name << "_" << s_VSToGS << std::endl << "{" << std::endl;
@@ -396,7 +395,7 @@ namespace RenderCore { namespace Techniques
 			return _signature;
 		}
 
-		GraphLanguage::NodeGraphSignature FragmentWriter::WriteGSFragment_TriangleOutput(std::stringstream& str, StringSection<> name)
+		GraphLanguage::NodeGraphSignature FragmentWriter::WriteGSFragment_TriangleInput(std::stringstream& str, StringSection<> name)
 		{
 			// (note -- some SV_ values might still need to be direct function parameters?)
 			str << "struct " << name << "_" << s_VSToGS << std::endl << "{" << std::endl;
@@ -1125,7 +1124,7 @@ void WriteBarycentricCoords(
 			for (const auto& a:gsEntryAttributes) {
 				auto gsin = std::find_if(b2e(vsSignature.GetParameters()), [&a](const auto&q) { return Internal::CompareSemantic(a, q); });
 				if (gsin != vsSignature.GetParameters().end()) {
-					writerHelper.WriteGSInputParameter(a._semantic, a._semanticIdx, a._type, gsPrimitiveVertexCount);
+					writerHelper.WriteGSInputParameter(a._semantic, a._semanticIdx, a._type, 1);		// in this pipeline, we always take "point" input -- ie, one primitive input per invocation
 				} else {
 					Internal::TryWriteGSSystemInput(writerHelper, a._semantic, a._semanticIdx);
 				}
@@ -1148,7 +1147,7 @@ void WriteBarycentricCoords(
 
 			// GS signature isn't strictly the signature of a particular function, but contains the members of the
 			// vertex input and output structures
-			gsSignature = writerHelper.WriteGSFragment(gs, "GSEntry", gsPrimitiveVertexCount);
+			gsSignature = writerHelper.WriteGSFragment_PointInput(gs, "GSEntry", gsPrimitiveVertexCount);
 		}
 
 		{
@@ -1371,7 +1370,7 @@ void WriteBarycentricCoords(
 		}
 
 		{
-			const unsigned gsPrimitiveVertexCount = 3;		// always going through WriteGSFragment_TriangleOutput path here
+			const unsigned gsPrimitiveVertexCount = 3;		// always going through WriteGSFragment_TriangleInput path here
 
 			Internal::FragmentWriter writerHelper;
 			for (const auto& a:gsEntryAttributes) {
@@ -1400,7 +1399,7 @@ void WriteBarycentricCoords(
 
 				// GS signature isn't strictly the signature of a particular function, but contains the members of the
 				// vertex input and output structures
-				gsSignature = writerHelper.WriteGSFragment_TriangleOutput(gs, "GSEntry");
+				gsSignature = writerHelper.WriteGSFragment_TriangleInput(gs, "GSEntry");
 			}
 		}
 
