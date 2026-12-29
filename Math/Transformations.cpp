@@ -1575,6 +1575,7 @@ namespace XLEMath
         Float3 adjustedUp       = Normalize(Cross(right, forward));
         Float3 adjustedRight    = Normalize(Cross(forward, adjustedUp));
 
+        assert(Equivalent(Magnitude(forward), 1.f, 1e-3f));      // assuming normalized forward direction (though we deal with unnormalized up)
         return MakeCameraToWorld(forward, adjustedUp, adjustedRight, position);
     }
 
@@ -1603,6 +1604,7 @@ namespace XLEMath
 		Float3 adjustedUp = Normalize(Cross(right, forward));
 		Float3 adjustedRight = Normalize(Cross(forward, adjustedUp));
 
+        assert(Equivalent(Magnitude(forward), 1.f, 1e-3f));      // assuming normalized forward direction (though we deal with unnormalized up)
 		return MakeObjectToWorld(forward, adjustedUp, adjustedRight, position);
 	}
 
@@ -1630,6 +1632,7 @@ namespace XLEMath
         Float3 adjustedUp       = Normalize(Cross(right, forward));
         Float3 adjustedRight    = Normalize(Cross(forward, adjustedUp));
 
+        assert(Equivalent(Magnitude(forward), 1.f, 1e-3f));      // assuming normalized forward direction (though we deal with unnormalized up)
         return MakeCameraToWorld3x4(forward, adjustedUp, adjustedRight, position);
     }
 
@@ -1657,6 +1660,7 @@ namespace XLEMath
 		Float3 adjustedUp = Normalize(Cross(right, forward));
 		Float3 adjustedRight = Normalize(Cross(forward, adjustedUp));
 
+        assert(Equivalent(Magnitude(forward), 1.f, 1e-3f));      // assuming normalized forward direction (though we deal with unnormalized up)
 		return MakeObjectToWorld3x4(forward, adjustedUp, adjustedRight, position);
 	}
 
