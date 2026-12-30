@@ -82,7 +82,6 @@ namespace AssetsNew
 
 			}
 		}
-		assert(fmttr.PeekNext() == Formatters::FormatterBlob::None);
 	}
 
 	CompoundAssetScaffold::CompoundAssetScaffold(::Assets::Blob&& blob)
@@ -97,10 +96,14 @@ namespace AssetsNew
 
 			Formatters::TextInputFormatter<> fmttr { i->_content };
 			Deserialize(fmttr);
+			if (fmttr.PeekNext() != Formatters::FormatterBlob::None)
+				Throw(::Formatters::FormatException("Unexpected trailing content in compound asset", fmttr.GetLocation()));
 			_uniqueId = Hash64(i->_content);		// used for building cache keys for objects read out of this. Could alternatively just be an incrementing value
 		} else {
 			Formatters::TextInputFormatter<> fmttr { MakeIteratorRange(*_blob) };
 			Deserialize(fmttr);
+			if (fmttr.PeekNext() != Formatters::FormatterBlob::None)
+				Throw(::Formatters::FormatException("Unexpected trailing content in compound asset", fmttr.GetLocation()));
 			_uniqueId = Hash64(MakeIteratorRange(*_blob));		// used for building cache keys for objects read out of this. Could alternatively just be an incrementing value
 		}
 	}
