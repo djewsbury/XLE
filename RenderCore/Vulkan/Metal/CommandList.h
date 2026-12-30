@@ -139,6 +139,10 @@ namespace RenderCore { namespace Metal_Vulkan
 		~CommandList();
 		CommandList(CommandList&&);
 		CommandList& operator=(CommandList&&);
+
+		#if defined(_DEBUG)
+			std::string _name;
+		#endif
 		
 	private:
 		VulkanSharedPtr<VkCommandBuffer> _underlying;

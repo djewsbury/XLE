@@ -543,7 +543,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		signalOnCompletionValues[signalOnCompletionCount] = trackerSubmitInfo._submitSemaphoreValue;
 		++signalOnCompletionCount;
 
-		VkSubmitInfo submitInfo;
+		VkSubmitInfo submitInfo {};
 		submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 		submitInfo.pNext = nullptr;
 
@@ -556,7 +556,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		assert(waitBeforeBeginCount <= waitBeforeBegin.size()+waitBeforeBeginInCmdListCount);
 		assert(signalOnCompletionCount <= signalOnCompletion.size()+signalOnCompletionInCmdListCount+2);
 
-		VkTimelineSemaphoreSubmitInfo timelineSemaphoreSubmitInfo;
+		VkTimelineSemaphoreSubmitInfo timelineSemaphoreSubmitInfo {};
 		if (_factory->GetXLEFeatures()._timelineSemaphore) {
 			timelineSemaphoreSubmitInfo = {};
 			timelineSemaphoreSubmitInfo.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;

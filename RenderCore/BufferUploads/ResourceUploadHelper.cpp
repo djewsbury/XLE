@@ -843,6 +843,8 @@ namespace RenderCore { namespace BufferUploads { namespace PlatformInterface
 
         if (_pimpl->_backgroundContext) {
             TRY {
+                if (auto v = (RenderCore::IThreadContextVulkan*)_mainContext->QueryInterface(typeid(RenderCore::IThreadContextVulkan).hash_code()))
+                    v->AttachNameToCommandList("BufferUploads");
                 _mainContext->CommitCommands();
                 if (_pimpl->_fallbackGraphicsQueueCmdList) {
                     newCommandList._graphicsQueueAdditionalCmdList = _pimpl->_fallbackGraphicsQueueCmdList->ResolveCommandList();

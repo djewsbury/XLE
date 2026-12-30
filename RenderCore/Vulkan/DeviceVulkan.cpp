@@ -2894,6 +2894,10 @@ namespace RenderCore { namespace ImplVulkan
 			return;
 		_submissionQueue->GetTracker()->AttachName(
 			_metalContext->GetActiveCommandList().GetPrimaryTrackerMarker(), std::move(name));
+		#if defined(_DEBUG)
+			if (_metalContext->HasActiveCommandList())
+				_metalContext->GetActiveCommandList()._name = std::move(name);
+		#endif
 	}
 
 	void ThreadContext::AddPreFrameCommandList(Metal_Vulkan::CommandList&& cmdList)
