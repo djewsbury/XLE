@@ -20,7 +20,8 @@ struct FilterPassParamsStruct
     uint MipIndex;
     uint PassIndex, PassCount;
 };
-[[vk::push_constant]] FilterPassParamsStruct FilterPassParams;
+// [[vk::push_constant]] FilterPassParamsStruct FilterPassParams;
+cbuffer FilterPassParams { FilterPassParamsStruct FilterPassParams; }
 
 float2 DirectionToEquirectangularCoord(float3 direction, bool hemi)
 {
@@ -417,11 +418,12 @@ float4 WriteVerticalHemiCubeMapCorss(float4 position : SV_Position, float2 texCo
 	uint2 textureDims; uint arrayLayerCount;
 	OutputArray.GetDimensions(textureDims.x, textureDims.y, arrayLayerCount);
 
-	uint pWidth = (textureDims.x+7)/8;
-	uint pHeight = (textureDims.y+7)/8;
+	uint pixelsPerDispatch = 8*16;
+	uint pWidth = (textureDims.x+pixelsPerDispatch-1)/pixelsPerDispatch;
+	uint pHeight = (textureDims.y+pixelsPerDispatch-1)/pixelsPerDispatch;
 	uint3 pixelId = uint3(
-        (FilterPassParams.PassIndex%pWidth)*8+groupThreadId.x, 
-        ((FilterPassParams.PassIndex/pWidth)%pHeight)*8+groupThreadId.y, 
+        (FilterPassParams.PassIndex%pWidth)*pixelsPerDispatch+dispatchThreadId.x,
+        ((FilterPassParams.PassIndex/pWidth)%pHeight)*pixelsPerDispatch+dispatchThreadId.y,
         FilterPassParams.PassIndex/(pWidth*pHeight));
 
 	if (pixelId.x < textureDims.x && pixelId.y < textureDims.y && pixelId.z < 6) {

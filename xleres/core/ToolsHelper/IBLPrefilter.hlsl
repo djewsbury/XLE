@@ -27,12 +27,15 @@ cbuffer SampleIndexUniforms
     uint HaltonSamplerRepeatingStride;
 }
 
-struct ControlUniformsStruct
+cbuffer ControlUniforms
 {
-    SamplingShaderUniforms _samplingShaderUniforms;
-    uint MipIndex;
-};
-[[vk::push_constant]] ControlUniformsStruct ControlUniforms;
+    struct ControlUniformsStruct
+    {
+        SamplingShaderUniforms _samplingShaderUniforms;
+        uint MipIndex; uint MipCount; uint ArrayLayerIndex; uint ArrayLayerCount;
+    };
+    ControlUniformsStruct ControlUniforms;
+}
 
 float3 IBLPrecalc_SampleInputTextureUV(float2 uv)
 {

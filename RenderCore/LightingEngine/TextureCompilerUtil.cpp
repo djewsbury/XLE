@@ -198,7 +198,6 @@ namespace RenderCore { namespace LightingEngine
 
 		UniformsStreamInterface usi;
 		usi.BindResourceView(0, "Input"_h);
-		constexpr auto pushConstantsBinding = "FilterPassParams"_h;
 
 		ParameterBox sharedParameterBox;
 		sharedParameterBox.SetParameter("UPDIRECTION", params._upDirection);
@@ -206,6 +205,7 @@ namespace RenderCore { namespace LightingEngine
 		::Assets::PtrToMarkerPtr<Techniques::IComputeShaderOperator> computeOpFuture;
 		if (filter == EquirectFilterMode::ToCubeMap) {
 			usi.BindResourceView(1, "OutputArray"_h);
+			usi.BindImmediateData(0, "FilterPassParams"_h);
  			computeOpFuture = Techniques::CreateComputeOperator(
 				pipelineCollection,
 				EQUIRECTANGULAR_TO_CUBE_HLSL ":EquirectToCube",
@@ -299,7 +299,7 @@ namespace RenderCore { namespace LightingEngine
 
 		auto outputRes = threadContext->GetDevice()->CreateResource(CreateDesc(BindFlag::UnorderedAccess|BindFlag::TransferSrc, targetDesc), "texture-compiler");
 		auto& metalContext = *Metal::DeviceContext::Get(*threadContext);
-		Metal::CompleteInitialization(metalContext, {outputRes.get()});
+		Metal::BarrierHelper{metalContext}.Add(*outputRes, Metal_Vulkan::BarrierResourceUsage::NoState(), BindFlag::UnorderedAccess);
 		if (auto* threadContextVulkan = query_interface_cast<IThreadContextVulkan*>(threadContext.get()))
 			threadContextVulkan->AttachNameToCommandList(s_equRectFilterName);
 
@@ -319,21 +319,33 @@ namespace RenderCore { namespace LightingEngine
 				TextureViewDesc view;
 				view._mipRange = {mip, 1};
 				auto outputView = outputRes->CreateTextureView(BindFlag::UnorderedAccess, view);
+				
 				IResourceView* resViews[] = { inputView.get(), outputView.get() };
 				auto mipDesc = CalculateMipMapDesc(targetDesc, mip);
 
 				UniformsStream us;
 				us._resourceViews = MakeIteratorRange(resViews);
-				auto dispatchGroup = computeOp->BeginDispatches(*threadContext, &usi, us, {}, pushConstantsBinding);
 
 				if (filter == EquirectFilterMode::ToCubeMap) {
-					auto passCount = (mipDesc._width+7)/8 * (mipDesc._height+7)/8 * 6;
+					const unsigned groupWidth = 8, dispatchWidth = 16;
+					const unsigned pixelsPerDispatch = groupWidth*dispatchWidth;
+					auto passCount = (mipDesc._width+pixelsPerDispatch-1)/pixelsPerDispatch * (mipDesc._height+pixelsPerDispatch-1)/pixelsPerDispatch * 6;
+					struct FilterPassParams { unsigned _mipIndex, _passIndex, _passCount, _dummy; } filterPassParams;
+					UniformsStream::ImmediateData immData[] = { MakeOpaqueIteratorRange(filterPassParams) };
+					us._immediateData = immData;
 					for (unsigned p=0; p<passCount; ++p) {
-						struct FilterPassParams { unsigned _mipIndex, _passIndex, _passCount, _dummy; } filterPassParams { mip, p, passCount, 0 };
-						dispatchGroup->Dispatch(1, 1, 1, MakeOpaqueIteratorRange(filterPassParams));
+						filterPassParams = { mip, p, passCount };
+						computeOp->Dispatch(
+							*threadContext,
+							std::min(dispatchWidth, (mipDesc._width+groupWidth-1)/groupWidth),
+							std::min(dispatchWidth, (mipDesc._height+groupWidth-1)/groupWidth),
+							1, &usi, us);
 						++completedDispatchCount; if (opHelper) opHelper.SetProgress(completedDispatchCount, totalDispatchCount);
 					}
 				} else if (filter == EquirectFilterMode::ToCubeMapBokeh) {
+
+					constexpr auto pushConstantsBinding = "FilterPassParams"_h;
+					auto dispatchGroup = computeOp->BeginDispatches(*threadContext, &usi, us, {}, pushConstantsBinding);
 
 					BalancedSamplingShaderHelper samplingShaderHelper(params._sampleCount, params._idealCmdListCostMS, params._maxSamplesPerCmdList);
 					while (!samplingShaderHelper.Finished()) {
@@ -356,13 +368,14 @@ namespace RenderCore { namespace LightingEngine
 
 					++completedDispatchCount; if (opHelper) opHelper.SetProgress(completedDispatchCount, totalDispatchCount);
 
+					dispatchGroup = {};
+
 				} else {
 					assert(filter == EquirectFilterMode::ProjectToSphericalHarmonic);
-					dispatchGroup->Dispatch(targetDesc._width, 1, 1);
+					computeOp->Dispatch(*threadContext, targetDesc._width, 1, 1, &usi, us);
 					++completedDispatchCount; if (opHelper) opHelper.SetProgress(completedDispatchCount, totalDispatchCount);
 				}
 
-				dispatchGroup = {};
 			}
 		} else if (filter == EquirectFilterMode::ToGlossySpecular) {
 			// glossy specular
