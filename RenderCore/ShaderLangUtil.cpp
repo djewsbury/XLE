@@ -39,7 +39,8 @@ namespace RenderCore
 					unsigned count0 = 1, count1 = 1;
 					auto* endCount0 = FastParseValue(MakeStringSection(&hlslTypeName[len], matrixMarker), count0);
 					auto* endCount1 = FastParseValue(MakeStringSection(matrixMarker+1, hlslTypeName.end()), count1);
-					assert(endCount0 == matrixMarker && endCount1 == hlslTypeName.end());
+					if (endCount0 != matrixMarker || endCount1 != hlslTypeName.end())
+						return TypeDesc{TypeCat::Void, 0};
 
 					TypeDesc result;
 					result._arrayCount = (uint16_t)std::max(1u, count0 * count1);
@@ -49,7 +50,8 @@ namespace RenderCore
 				} else {
 					unsigned count = 1;
 					auto* endCountOpt = FastParseValue(MakeStringSection(hlslTypeName.begin() + len, hlslTypeName.end()), count);
-					assert(endCountOpt == hlslTypeName.end());
+					if (endCountOpt != hlslTypeName.end())
+						return TypeDesc{TypeCat::Void, 0};
 					if (count == 0 || count > 4) count = 1;
 					TypeDesc result;
 					result._arrayCount = (uint16_t)count;
