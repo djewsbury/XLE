@@ -260,7 +260,7 @@ namespace ToolsRig { namespace Camera
 				if (modifierMode == Translate) {
 					// Use MakeCameraToWorld3x4() to maximize compatibility with the calculation path used for rendering
 					Float3 cameraForward = camera._focus - camera._position;
-					auto cameraToWorld = MakeCameraToWorld3x4(cameraForward, Float3{0,0,1}, camera._position);
+					auto cameraToWorld = MakeCameraToWorld3x4(Normalize(cameraForward), Float3{0,0,1}, camera._position);
 					auto cameraRight = ExtractRight_Cam(cameraToWorld);
 					auto cameraUp = ExtractUp_Cam(cameraToWorld);
 
@@ -383,7 +383,7 @@ namespace ToolsRig { namespace Camera
 						//  Speed should be related to the distance to the focus point -- so that
 						//  it works ok for both small models and large models.
 					// Use MakeCameraToWorld3x4() to maximize compatibility with the calculation path used for rendering
-					auto cameraToWorld = MakeCameraToWorld3x4(camera._focus - camera._position, Float3{0,0,1}, camera._position);
+					auto cameraToWorld = MakeCameraToWorld3x4(Normalize(camera._focus - camera._position), Float3{0,0,1}, camera._position);
 					auto cameraRight = ExtractRight_Cam(cameraToWorld);
 					auto cameraUp = ExtractUp_Cam(cameraToWorld);
 
@@ -540,7 +540,7 @@ namespace ToolsRig { namespace Camera
 		SpecialCharacterCamFn(*this, spherical, focus, zoomFactor, input);
 
 		auto position = focus + SphericalToCartesian(spherical);
-		cameraToWorld = MakeCameraToWorld(focus-position, ExtractUp_Cam(cameraToWorld), position);
+		cameraToWorld = MakeCameraToWorld(Normalize(focus-position), ExtractUp_Cam(cameraToWorld), position);
 
 		float f = Clamp(std::log(zoomFactor * gE - zoomFactor + 1.0f), 0.f, 1.0f);
 		fov = LinearInterpolate(fovMax, fovMin, f);
