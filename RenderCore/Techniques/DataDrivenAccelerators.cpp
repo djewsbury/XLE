@@ -2,6 +2,7 @@
 #include "PipelineAccelerator.h"
 #include "DeformAccelerator.h"
 #include "TechniqueUtils.h"
+#include "DrawableConstructor.h"
 #include "../Assets/ShaderPatchCollection.h"
 #include "../Assets/RawMaterial.h"
 #include "../Assets/MaterialCompiler.h"
@@ -58,9 +59,10 @@ namespace RenderCore { namespace Techniques
 	DataDrivenAccelerators::DataDrivenAccelerators(
 		std::shared_ptr<RenderCore::Techniques::PipelineAccelerator> pipeline,
 		std::shared_ptr<RenderCore::Techniques::DescriptorSetAccelerator> descriptorSet,
+		unsigned batchCode,
 		size_t vertexStride,
 		::Assets::DependencyValidation depVal)
-	: _pipeline(std::move(pipeline)), _descriptorSet(std::move(descriptorSet)), _vertexStride(vertexStride), _depVal(std::move(depVal))
+	: _pipeline(std::move(pipeline)), _descriptorSet(std::move(descriptorSet)), _batchCode(batchCode), _vertexStride(vertexStride), _depVal(std::move(depVal))
 	{}
 
 	DataDrivenAccelerators::DataDrivenAccelerators() = default;
@@ -92,7 +94,7 @@ namespace RenderCore { namespace Techniques
 				::Assets::DependencyValidationMarker depVals[] { descSetHelper._matScaffold->GetDependencyValidation(), std::get<::Assets::DependencyValidation>(material), std::get<::Assets::DependencyValidation>(shaderPatches) };
 				auto depVal = ::Assets::GetDepValSys().MakeOrReuse(depVals);
 				auto vertexStride = RenderCore::CalculateVertexStrideForSlot(ia, 0);
-				return DataDrivenAccelerators { std::move(pipeline), std::move(descriptorSet), vertexStride, std::move(depVal) };
+				return DataDrivenAccelerators { std::move(pipeline), std::move(descriptorSet), CalculateBatchForStateSet(descSetHelper._matMachineDecomposed._stateSet), vertexStride, std::move(depVal) };
 			});
 	}
 
@@ -123,7 +125,7 @@ namespace RenderCore { namespace Techniques
 				::Assets::DependencyValidationMarker depVals[] { descSetHelper._matScaffold->GetDependencyValidation(), std::get<::Assets::DependencyValidation>(material), std::get<::Assets::DependencyValidation>(shaderPatches) };
 				auto depVal = ::Assets::GetDepValSys().MakeOrReuse(depVals);
 				auto vertexStride = RenderCore::CalculateVertexStride(ia);
-				return DataDrivenAccelerators { std::move(pipeline), std::move(descriptorSet), vertexStride, std::move(depVal) };
+				return DataDrivenAccelerators { std::move(pipeline), std::move(descriptorSet), CalculateBatchForStateSet(descSetHelper._matMachineDecomposed._stateSet), vertexStride, std::move(depVal) };
 			});
 	}
 
@@ -155,7 +157,7 @@ namespace RenderCore { namespace Techniques
 				::Assets::DependencyValidationMarker depVals[] { descSetHelper._matScaffold->GetDependencyValidation(), std::get<::Assets::DependencyValidation>(material), std::get<::Assets::DependencyValidation>(shaderPatches) };
 				auto depVal = ::Assets::GetDepValSys().MakeOrReuse(depVals);
 				auto vertexStride = RenderCore::CalculateVertexStrideForSlot(ia, 0);
-				return DataDrivenAccelerators { std::move(pipeline), std::move(descriptorSet), vertexStride, std::move(depVal) };
+				return DataDrivenAccelerators { std::move(pipeline), std::move(descriptorSet), CalculateBatchForStateSet(descSetHelper._matMachineDecomposed._stateSet), vertexStride, std::move(depVal) };
 			});
 	}
 
@@ -188,17 +190,18 @@ namespace RenderCore { namespace Techniques
 				::Assets::DependencyValidationMarker depVals[] { descSetHelper._matScaffold->GetDependencyValidation(), std::get<::Assets::DependencyValidation>(material), std::get<::Assets::DependencyValidation>(shaderPatches) };
 				auto depVal = ::Assets::GetDepValSys().MakeOrReuse(depVals);
 				auto vertexStride = RenderCore::CalculateVertexStride(ia);
-				return DataDrivenAccelerators { std::move(pipeline), std::move(descriptorSet), vertexStride, std::move(depVal) };
+				return DataDrivenAccelerators { std::move(pipeline), std::move(descriptorSet), CalculateBatchForStateSet(descSetHelper._matMachineDecomposed._stateSet), vertexStride, std::move(depVal) };
 			});
 	}
 
 	DataDrivenAcceleratorsWithDeform::DataDrivenAcceleratorsWithDeform(
 		std::shared_ptr<RenderCore::Techniques::PipelineAccelerator> pipeline,
 		std::shared_ptr<RenderCore::Techniques::DescriptorSetAccelerator> descriptorSet,
+		unsigned batchCode,
 		RenderCore::Techniques::UniformDeformHelper&& uniformDeformHelper,
 		size_t vertexStride,
 		::Assets::DependencyValidation depVal)
-	: DataDrivenAccelerators(std::move(pipeline), std::move(descriptorSet), vertexStride, std::move(depVal)), _uniformDeformHelper(std::move(uniformDeformHelper))
+	: DataDrivenAccelerators(std::move(pipeline), std::move(descriptorSet), batchCode, vertexStride, std::move(depVal)), _uniformDeformHelper(std::move(uniformDeformHelper))
 	{}
 
 	DataDrivenAcceleratorsWithDeform::DataDrivenAcceleratorsWithDeform() = default;
@@ -232,7 +235,7 @@ namespace RenderCore { namespace Techniques
 				::Assets::DependencyValidationMarker depVals[] { descSetHelper._matScaffold->GetDependencyValidation(), std::get<::Assets::DependencyValidation>(material), std::get<::Assets::DependencyValidation>(shaderPatches) };
 				auto depVal = ::Assets::GetDepValSys().MakeOrReuse(depVals);
 				auto vertexStride = RenderCore::CalculateVertexStrideForSlot(ia, 0);
-				return DataDrivenAcceleratorsWithDeform { std::move(pipeline), std::move(descriptorSet), std::move(uniformDeformHelper), vertexStride, std::move(depVal) };
+				return DataDrivenAcceleratorsWithDeform { std::move(pipeline), std::move(descriptorSet), CalculateBatchForStateSet(descSetHelper._matMachineDecomposed._stateSet), std::move(uniformDeformHelper), vertexStride, std::move(depVal) };
 			});
 	}
 
@@ -265,7 +268,7 @@ namespace RenderCore { namespace Techniques
 				::Assets::DependencyValidationMarker depVals[] { descSetHelper._matScaffold->GetDependencyValidation(), std::get<::Assets::DependencyValidation>(material), std::get<::Assets::DependencyValidation>(shaderPatches) };
 				auto depVal = ::Assets::GetDepValSys().MakeOrReuse(depVals);
 				auto vertexStride = RenderCore::CalculateVertexStride(ia);
-				return DataDrivenAcceleratorsWithDeform { std::move(pipeline), std::move(descriptorSet), std::move(uniformDeformHelper), vertexStride, std::move(depVal) };
+				return DataDrivenAcceleratorsWithDeform { std::move(pipeline), std::move(descriptorSet), CalculateBatchForStateSet(descSetHelper._matMachineDecomposed._stateSet), std::move(uniformDeformHelper), vertexStride, std::move(depVal) };
 			});
 	}
 

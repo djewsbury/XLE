@@ -31,6 +31,7 @@ namespace RenderCore { namespace Techniques
 	public:
 		std::shared_ptr<RenderCore::Techniques::PipelineAccelerator> _pipeline;
 		std::shared_ptr<RenderCore::Techniques::DescriptorSetAccelerator> _descriptorSet;
+		unsigned _batchCode = (unsigned)RenderCore::Techniques::Batch::Opaque;
 		size_t _vertexStride = 0;
 
 		::Assets::DependencyValidation _depVal;
@@ -39,6 +40,7 @@ namespace RenderCore { namespace Techniques
 		DataDrivenAccelerators(
 			std::shared_ptr<RenderCore::Techniques::PipelineAccelerator> pipeline,
 			std::shared_ptr<RenderCore::Techniques::DescriptorSetAccelerator> descriptorSet,
+			unsigned batchCode,
 			size_t vertexStride,
 			::Assets::DependencyValidation depVal);
 		DataDrivenAccelerators();
@@ -79,6 +81,7 @@ namespace RenderCore { namespace Techniques
 		DataDrivenAcceleratorsWithDeform(
 			std::shared_ptr<RenderCore::Techniques::PipelineAccelerator> pipeline,
 			std::shared_ptr<RenderCore::Techniques::DescriptorSetAccelerator> descriptorSet,
+			unsigned batchCode,
 			RenderCore::Techniques::UniformDeformHelper&& uniformDeformHelper,
 			size_t vertexStride,
 			::Assets::DependencyValidation depVal);
