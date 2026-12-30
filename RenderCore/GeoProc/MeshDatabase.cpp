@@ -971,6 +971,7 @@ namespace RenderCore { namespace Assets { namespace GeoProc
                 bestIndex = *c;
             }
         }
+        assert(bestIndex != ~0u);       // this can occur when there are nans/special numbers in the input
         return bestIndex;
     }
 
@@ -1054,11 +1055,15 @@ namespace RenderCore { namespace Assets { namespace GeoProc
                     // all vertices in this chain will be replaced with the vertex that is the closest to the
                     // average of them all
                 auto m = FindClosestToAverage(sourceStream, AsPointer(start), AsPointer(i));
+                assert(m != ~0u);
+                assert(((m+1) * srcStreamStride) <= sourceStream.GetData().size());
                 const auto* sourceVertex = PtrAdd(sourceStream.GetData().begin(), m * srcStreamStride);
                 finalVB.insert(finalVB.end(), (const uint8_t*)sourceVertex, (const uint8_t*)PtrAdd(sourceVertex, vertexSize));
             } else {
                     // This vertex is not part of a chain.
                     // Just append to the finalVB
+                assert((*start) != ~0u);
+                assert((((*start)+1) * srcStreamStride) <= sourceStream.GetData().size());
                 const auto* sourceVertex = PtrAdd(sourceStream.GetData().begin(), (*start) * srcStreamStride);
                 finalVB.insert(finalVB.end(), (const uint8_t*)sourceVertex, (const uint8_t*)PtrAdd(sourceVertex, vertexSize));
             }
