@@ -1514,24 +1514,24 @@ namespace RenderCore { namespace Techniques
 				accelerator->_hasCompletedPipelineConstructionLock[seqIdx] = true;
 			} CATCH(const ::Assets::Exceptions::ConstructionError& e) {
 				// we've gone invalid
-				Log(Warning) << "PipelineAccelerator invalidation: " << e.what() << std::endl;
+				Log(Warning) << "PipelineAccelerator invalid: " << e.what() << std::endl;
 				accelerator->_completedPipelines[seqIdx]._depVal = e.GetDependencyValidation();
 				accelerator->_completedPipelines[seqIdx]._pipeline = {};
-				accelerator->_completedPipelines[seqIdx]._visibilityMarker = ~VisibilityMarkerId(0);
+				accelerator->_completedPipelines[seqIdx]._visibilityMarker = newVisibilityMarker;
 				accelerator->_hasCompletedPipelineConstructionLock[seqIdx] = false;
 			} CATCH(const ::Assets::Exceptions::InvalidAsset& e) {
 				// we've gone invalid
-				Log(Warning) << "PipelineAccelerator invalidation: " << e.what() << std::endl;
+				Log(Warning) << "PipelineAccelerator invalid: " << e.what() << std::endl;
 				accelerator->_completedPipelines[seqIdx]._depVal = e.GetDependencyValidation();
 				accelerator->_completedPipelines[seqIdx]._pipeline = {};
-				accelerator->_completedPipelines[seqIdx]._visibilityMarker = ~VisibilityMarkerId(0);
+				accelerator->_completedPipelines[seqIdx]._visibilityMarker = newVisibilityMarker;
 				accelerator->_hasCompletedPipelineConstructionLock[seqIdx] = false;
 			} CATCH(const std::exception& e) {
 				// we've gone invalid (no dep val)
-				Log(Warning) << "PipelineAccelerator invalidation: " << e.what() << std::endl;
+				Log(Warning) << "PipelineAccelerator invalid: " << e.what() << std::endl;
 				accelerator->_completedPipelines[seqIdx]._depVal = {};
 				accelerator->_completedPipelines[seqIdx]._pipeline = {};
-				accelerator->_completedPipelines[seqIdx]._visibilityMarker = ~VisibilityMarkerId(0);
+				accelerator->_completedPipelines[seqIdx]._visibilityMarker = newVisibilityMarker;
 				accelerator->_hasCompletedPipelineConstructionLock[seqIdx] = false;
 			} CATCH_END
 		}
@@ -1561,27 +1561,27 @@ namespace RenderCore { namespace Techniques
 				descSet->_pending = {};
 			} CATCH(const ::Assets::Exceptions::ConstructionError& e) {
 				// we've gone invalid
-				Log(Warning) << "DescriptorSetAccelerator invalidation: " << e.what() << std::endl;
+				Log(Warning) << "DescriptorSetAccelerator invalid: " << e.what() << std::endl;
 				descSet->_invalidUnreliable = true;
 				descSet->_depVal = e.GetDependencyValidation();
 				descSet->_completed = {};
-				descSet->_visibilityMarker = ~VisibilityMarkerId(0);
+				descSet->_visibilityMarker = newVisibilityMarker;
 				descSet->_pending = {};
 			} CATCH(const ::Assets::Exceptions::InvalidAsset& e) {
 				// we've gone invalid
-				Log(Warning) << "DescriptorSetAccelerator invalidation: " << e.what() << std::endl;
+				Log(Warning) << "DescriptorSetAccelerator invalid: " << e.what() << std::endl;
 				descSet->_invalidUnreliable = true;
 				descSet->_depVal = e.GetDependencyValidation();
 				descSet->_completed = {};
-				descSet->_visibilityMarker = ~VisibilityMarkerId(0);
+				descSet->_visibilityMarker = newVisibilityMarker;
 				descSet->_pending = {};
 			} CATCH(const std::exception& e) {
 				// we've gone invalid (no dep val)
-				Log(Warning) << "DescriptorSetAccelerator invalidation: " << e.what() << std::endl;
+				Log(Warning) << "DescriptorSetAccelerator invalid: " << e.what() << std::endl;
 				descSet->_invalidUnreliable = true;
 				descSet->_depVal = {};
 				descSet->_completed = {};
-				descSet->_visibilityMarker = ~VisibilityMarkerId(0);
+				descSet->_visibilityMarker = newVisibilityMarker;
 				descSet->_pending = {};
 			} CATCH_END
 		}
