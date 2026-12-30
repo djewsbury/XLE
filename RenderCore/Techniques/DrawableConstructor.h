@@ -8,7 +8,7 @@
 #include "../../Math/Matrix.h"
 #include <memory>
 
-namespace RenderCore { namespace Assets { class ScaffoldCmdIterator; class ModelRendererConstruction; }}
+namespace RenderCore { namespace Assets { class ScaffoldCmdIterator; class ModelRendererConstruction; class RenderStateSet; }}
 namespace RenderCore { namespace BufferUploads { class IManager; class IResourcePool; }}
 namespace RenderCore { class InputElementDesc; }
 namespace std { template<typename T> class promise; }
@@ -128,5 +128,7 @@ namespace RenderCore { namespace Techniques
 	}
 
 	std::future<std::shared_ptr<DrawableConstructor>> ToFuture(DrawableConstructor& construction);
+
+	unsigned CalculateBatchForStateSet(const Assets::RenderStateSet& stateSet);
 
 }}

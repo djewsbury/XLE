@@ -31,6 +31,27 @@ namespace RenderCore { namespace Techniques
 {
 	static_assert((uint32_t)DrawableConstructor::Command::BeginElement == Assets::s_scaffoldCmdBegin_DrawableConstructor);
 
+	unsigned CalculateBatchForStateSet(const Assets::RenderStateSet& stateSet)
+	{
+		if (stateSet._flag & Assets::RenderStateSet::Flag::BlendType) {
+			switch (stateSet._blendType) {
+			case Assets::RenderStateSet::BlendType::Basic:
+			case Assets::RenderStateSet::BlendType::Ordered:
+			default:
+				if (stateSet._flag & Assets::RenderStateSet::Flag::ForwardBlend && stateSet._forwardBlendOp != BlendOp::NoBlending)
+					return (unsigned)Batch::Blending;
+				else
+					return (unsigned)Batch::Opaque;
+			case Assets::RenderStateSet::BlendType::DeferredDecal:
+				return Services::GetInstance().ExtendedBatchCode("decal"_h);
+			}
+		}
+		if (stateSet._flag & Assets::RenderStateSet::Flag::ForwardBlend && stateSet._forwardBlendOp != BlendOp::NoBlending)
+			return (unsigned)Batch::Blending;
+		else
+			return (unsigned)Batch::Opaque;
+	}
+
 	namespace Internal
 	{
 		static std::vector<InputElementDesc> MakeIA(IteratorRange<const Assets::VertexElement*> elements, IteratorRange<const uint64_t*> suppressedElements, unsigned streamIdx)
@@ -91,27 +112,6 @@ namespace RenderCore { namespace Techniques
 			auto part1 = MakeIA(MakeIteratorRange(skinningData._animatedVertexElements._ia._elements), {}, 1);
 			part0.insert(part0.end(), part1.begin(), part1.end());
 			return part0;
-		}
-
-		static unsigned CalculateBatchForStateSet(const Assets::RenderStateSet& stateSet)
-		{
-			if (stateSet._flag & Assets::RenderStateSet::Flag::BlendType) {
-				switch (stateSet._blendType) {
-				case Assets::RenderStateSet::BlendType::Basic:
-				case Assets::RenderStateSet::BlendType::Ordered:
-				default:
-					if (stateSet._flag & Assets::RenderStateSet::Flag::ForwardBlend && stateSet._forwardBlendOp != BlendOp::NoBlending)
-						return (unsigned)Batch::Blending;
-					else
-						return (unsigned)Batch::Opaque;
-				case Assets::RenderStateSet::BlendType::DeferredDecal:
-					return Services::GetInstance().ExtendedBatchCode("decal"_h);
-				}
-			}
-			if (stateSet._flag & Assets::RenderStateSet::Flag::ForwardBlend && stateSet._forwardBlendOp != BlendOp::NoBlending)
-				return (unsigned)Batch::Blending;
-			else
-				return (unsigned)Batch::Opaque;
 		}
 
 		class DrawableGeoBuilder
