@@ -392,7 +392,8 @@ namespace UnitTests
 			auto newVisibility = pipelinePool->VisibilityBarrier(visibility._pipelineAcceleratorsVisibility);
 			RenderCore::Techniques::Services::GetBufferUploads().StallAndMarkCommandListDependency(*threadContext, visibility._bufferUploadsVisibility);
 
-			pipeline = Techniques::TryGetPipeline(*pipelineAccelerator, *cfg, newVisibility);
+			bool pendingFlag = false;
+			pipeline = Techniques::TryGetPipeline(*pipelineAccelerator, *cfg, newVisibility, pendingFlag);
 			pipelineLayout = Techniques::TryGetCompiledPipelineLayout(*cfg, newVisibility);
 			if (descriptorSetAccelerator)
 				descriptorSet = Techniques::TryGetDescriptorSet(*descriptorSetAccelerator, newVisibility);

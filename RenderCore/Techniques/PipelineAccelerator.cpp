@@ -153,7 +153,7 @@ namespace RenderCore { namespace Techniques
 			IPipelineLayoutDelegate& layoutDelegate, const InternalSequencerConfig& cfg,
 			std::shared_ptr<Assets::PredefinedDescriptorSetLayout> materialDescSet);
 
-		Pipeline* TryGetPipeline(InternalSequencerConfigId seqCfgId, VisibilityMarkerId visibilityMarker);
+		Pipeline* TryGetPipeline(InternalSequencerConfigId seqCfgId, VisibilityMarkerId visibilityMarker, bool& pendingFlag);
 	
 		std::shared_ptr<Assets::ShaderPatchCollection> _shaderPatches;
 		std::shared_ptr<RenderCore::Assets::PredefinedDescriptorSetLayout> _matDescSet;
@@ -311,7 +311,7 @@ namespace RenderCore { namespace Techniques
 		return false;
 	}
 
-	auto PipelineAccelerator::TryGetPipeline(InternalSequencerConfigId seqCfgId, VisibilityMarkerId visibilityMarker) -> Pipeline*
+	auto PipelineAccelerator::TryGetPipeline(InternalSequencerConfigId seqCfgId, VisibilityMarkerId visibilityMarker, bool& pendingFlag) -> Pipeline*
 	{
 		#if defined(_DEBUG)
 			unsigned poolId = unsigned(seqCfgId >> 32ull);
@@ -325,8 +325,11 @@ namespace RenderCore { namespace Techniques
 		#endif
 
 		unsigned sequencerIdx = unsigned(seqCfgId);
-		if (sequencerIdx >= _completedPipelines.size() || _completedPipelines[sequencerIdx]._visibilityMarker > visibilityMarker || !_completedPipelines[sequencerIdx]._pipeline._metalPipeline)
+		bool pending = sequencerIdx >= _completedPipelines.size() || _completedPipelines[sequencerIdx]._visibilityMarker > visibilityMarker;
+		if (pending || !_completedPipelines[sequencerIdx]._pipeline._metalPipeline) {
+			pendingFlag |= pending;
 			return nullptr;
+		}
 		return &_completedPipelines[sequencerIdx]._pipeline;
 	}
 
@@ -791,7 +794,8 @@ namespace RenderCore { namespace Techniques
 	const IPipelineAcceleratorPool::Pipeline* TryGetPipeline(
 		PipelineAccelerator& pipelineAccelerator,
 		const SequencerConfig& sequencerConfig,
-		VisibilityMarkerId visibilityMarker)
+		VisibilityMarkerId visibilityMarker,
+		bool& pendingFlag)
 	{
 		auto seqCfg = sequencerConfig._internalConfigId;
 		if (seqCfg == ~0ull) return nullptr;
@@ -806,7 +810,7 @@ namespace RenderCore { namespace Techniques
 				Throw(std::runtime_error("Mixing a pipeline accelerator from an incorrect pool"));
 		#endif
 		
-		return pipelineAccelerator.TryGetPipeline(seqCfg, visibilityMarker);
+		return pipelineAccelerator.TryGetPipeline(seqCfg, visibilityMarker, pendingFlag);
 	}
 
 	const ActualizedDescriptorSet* TryGetDescriptorSet(DescriptorSetAccelerator& accelerator, VisibilityMarkerId visibilityMarker)

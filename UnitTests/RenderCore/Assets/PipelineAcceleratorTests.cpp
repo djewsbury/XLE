@@ -205,7 +205,8 @@ namespace UnitTests
 		auto resultBecomesVisibleAt = pipelineMarker.get();		// stall
 		auto newVisibility = pool.VisibilityBarrier(resultBecomesVisibleAt);
 		REQUIRE(newVisibility >= resultBecomesVisibleAt);
-		auto result = RenderCore::Techniques::TryGetPipeline(accelerator, cfg, newVisibility);
+		bool pendingFlag = false;
+		auto result = RenderCore::Techniques::TryGetPipeline(accelerator, cfg, newVisibility, pendingFlag);
 		REQUIRE(result);
 		return result;
 	}

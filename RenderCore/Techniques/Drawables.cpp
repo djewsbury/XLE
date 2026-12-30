@@ -119,11 +119,9 @@ namespace RenderCore { namespace Techniques
 				const auto& drawable = *(Drawable*)d.get();
 				assert(drawable._pipeline);
 				if (drawable._pipeline != currentPipelineAccelerator) {
-					auto* pipeline = TryGetPipeline(*drawable._pipeline, sequencerConfig, acceleratorVisibilityId);
-					if (expect_evaluation(!pipeline, false)) { 
-						somethingPending = true;
+					auto* pipeline = TryGetPipeline(*drawable._pipeline, sequencerConfig, acceleratorVisibilityId, somethingPending);
+					if (expect_evaluation(!pipeline, false))
 						continue;
-					}
 
 					assert(pipeline->_metalPipeline);
 					currentPipeline = pipeline;
