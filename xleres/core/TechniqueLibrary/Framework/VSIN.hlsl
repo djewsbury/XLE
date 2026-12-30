@@ -5,7 +5,7 @@
 #if !defined(VSIN_H)
 #define VSIN_H
 
-#if !defined(GEO_HAS_POSITION) && !defined(GEO_HAS_PIXELPOSITION) && !GEO_HAS_VERTEX_ID		// "vertex generator" shaders will set GEO_HAS_VERTEX_ID, but have no positions 
+#if !defined(GEO_HAS_POSITION) && !defined(GEO_HAS_LOCALPOSITION) && !defined(GEO_HAS_PIXELPOSITION) && !GEO_HAS_VERTEX_ID		// "vertex generator" shaders will set GEO_HAS_VERTEX_ID, but have no positions 
 	#define GEO_HAS_POSITION 1
 #endif
 
@@ -13,6 +13,10 @@ struct VSIN //////////////////////////////////////////////////////
 {
 	#if GEO_HAS_POSITION
 		float3 position : POSITION;
+	#endif
+
+	#if GEO_HAS_LOCALPOSITION
+		float3 localposition : LOCALPOSITION;
 	#endif
 
 	#if GEO_HAS_PIXELPOSITION
@@ -133,6 +137,8 @@ float3 VSIN_GetLocalPosition(VSIN input)
 {
 	#if GEO_HAS_POSITION
 		return input.position.xyz;
+	#elif GEO_HAS_LOCALPOSITION
+		return input.localposition.xyz;
 	#else
 		return 0.0.xxx;
 	#endif

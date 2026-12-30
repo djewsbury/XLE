@@ -190,7 +190,8 @@ namespace RenderCore { namespace Techniques
         std::pair<const char*, unsigned> TryDehash(uint64_t hashValue)
         {
             if ((hashValue - POSITION) < 16) return std::make_pair("POSITION", unsigned(hashValue - POSITION));
-            if ((hashValue - PIXELPOSITION) < 16) return std::make_pair("PIXELPOSITION", unsigned(hashValue - PIXELPOSITION));
+            else if ((hashValue - PIXELPOSITION) < 16) return std::make_pair("PIXELPOSITION", unsigned(hashValue - PIXELPOSITION));
+            else if ((hashValue - LOCALPOSITION) < 16) return std::make_pair("LOCALPOSITION", unsigned(hashValue - LOCALPOSITION));
             else if ((hashValue - TEXCOORD) < 16) return std::make_pair("TEXCOORD", unsigned(hashValue - TEXCOORD));
             else if ((hashValue - COLOR) < 16) return std::make_pair("COLOR", unsigned(hashValue - COLOR));
             else if ((hashValue - COLOR_SRGB) < 16) return std::make_pair("COLOR_SRGB", unsigned(hashValue - COLOR_SRGB));

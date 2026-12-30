@@ -74,6 +74,7 @@ namespace RenderCore { namespace Techniques
     {        
         constexpr auto POSITION = ConstHash64("POSITION");
         constexpr auto PIXELPOSITION = ConstHash64("PIXELPOSITION");
+        constexpr auto LOCALPOSITION = ConstHash64("LOCALPOSITION");
         constexpr auto TEXCOORD = ConstHash64("TEXCOORD");
 		constexpr auto COLOR = ConstHash64("COLOR");
         constexpr auto COLOR_SRGB = ConstHash64("COLOR_SRGB");
