@@ -1713,24 +1713,24 @@ namespace RenderCore { namespace Metal_Vulkan
 		PipelineLayoutInitializer::PushConstantsBinding& pushConstants,
 		const SPIRVReflection& reflection, SPIRVReflection::ObjectId type)
 	{
-		auto typeToLookup = type;
-		auto p = LowerBound(reflection._pointerTypes, typeToLookup);
-		if (p != reflection._pointerTypes.end() && p->first == typeToLookup)
-			typeToLookup = p->second._targetType;
+		auto typeToLookup = reflection.DecayType(type, false);	// decay pointer
 
-		for (const auto&m:reflection._memberBindings) {
-			if (m.first.first != typeToLookup) continue;
+		pushConstants._cbSize = reflection.GetTypeSize(typeToLookup);
 
-			auto end = m.second._offset + 16;	// assuming everything is just 16 bytes
-			pushConstants._cbSize = std::max(pushConstants._cbSize, end);
-			ConstantBufferElementDesc member;
-			member._semanticHash = 0;
-			auto n = LowerBound(reflection._memberNames, m.first);
-			if (n != reflection._memberNames.end() && n->first == m.first) member._semanticHash = Hash64(n->second);
-			member._nativeFormat = Format::Unknown;		// format conversion not handled
-			member._offset = m.second._offset;
-			member._arrayElementCount = 1;
-			pushConstants._cbElements.push_back(member);
+		if (auto structType = LowerBound(reflection._structTypes, typeToLookup); structType != reflection._structTypes.end() && structType->first == typeToLookup) {
+			for (unsigned mIdx=0; mIdx<structType->second._memberTypes.size(); ++mIdx) {
+				auto binding = std::find_if(b2e(reflection._memberBindings), [f=mpair(typeToLookup, mIdx)](const auto& q) { return q.first == f; });
+				if (binding == reflection._memberBindings.end()) continue;
+				
+				ConstantBufferElementDesc member;
+				member._semanticHash = 0;
+				auto n = LowerBound(reflection._memberNames, mpair(typeToLookup, mIdx));
+				if (n != reflection._memberNames.end() && n->first == mpair(typeToLookup, mIdx)) member._semanticHash = Hash64(n->second);
+				member._nativeFormat = Format::Unknown;		// format conversion not handled
+				member._offset = binding->second._offset;
+				member._arrayElementCount = 1;
+				pushConstants._cbElements.push_back(member);
+			}
 		}
 	}
 
