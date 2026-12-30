@@ -78,7 +78,7 @@ namespace RenderCore { namespace Metal_Vulkan
 			auto t = LowerBound(reflection._basicTypes, typeToLookup);
 			if (t != reflection._basicTypes.end() && t->first == typeToLookup) {
 				result._basicType = &t->second;
-			} else if (std::find(reflection._structTypes.begin(), reflection._structTypes.end(), typeToLookup) != reflection._structTypes.end()) {
+			} else if (std::find_if(b2e(reflection._structTypes), [typeToLookup](const auto& q) { return q.first == typeToLookup; }) != reflection._structTypes.end()) {
 				// a structure will require some kind of buffer as input
 				result._isStructType = true;
 
@@ -382,7 +382,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		case DescriptorType::SampledTexture:
 		case DescriptorType::UnorderedAccessTexture:
 			if (reflectionVariable._basicType)
-				return !reflectionVariable._isStructType && !reflectionVariable._isRuntimeArrayStructType && (*reflectionVariable._basicType == SPIRVReflection::BasicType::SampledImage || *reflectionVariable._basicType == SPIRVReflection::BasicType::Image);
+				return !reflectionVariable._isStructType && !reflectionVariable._isRuntimeArrayStructType && (reflectionVariable._basicType->_class == SPIRVReflection::BasicTypeClass::SampledImage || reflectionVariable._basicType->_class == SPIRVReflection::BasicTypeClass::Image);
 			if (reflectionVariable._resourceType) {
 				assert(reflectionVariable._resourceType->_readWriteVariation == (slotType == DescriptorType::UnorderedAccessTexture));
 				return !reflectionVariable._isStructType && !reflectionVariable._isRuntimeArrayStructType && ((reflectionVariable._resourceType->_category == SPIRVReflection::ResourceCategory::Image1D) || (reflectionVariable._resourceType->_category == SPIRVReflection::ResourceCategory::Image2D) || (reflectionVariable._resourceType->_category == SPIRVReflection::ResourceCategory::Image3D) || (reflectionVariable._resourceType->_category == SPIRVReflection::ResourceCategory::ImageCube));
@@ -391,7 +391,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		case DescriptorType::UniformBuffer:
 		case DescriptorType::UniformBufferDynamicOffset:
 			assert(!reflectionVariable._resourceType || !reflectionVariable._resourceType->_readWriteVariation);
-			return reflectionVariable._isStructType || (reflectionVariable._basicType && (*reflectionVariable._basicType != SPIRVReflection::BasicType::Image && *reflectionVariable._basicType != SPIRVReflection::BasicType::SampledImage && *reflectionVariable._basicType != SPIRVReflection::BasicType::Sampler));
+			return reflectionVariable._isStructType || (reflectionVariable._basicType && (reflectionVariable._basicType->_class != SPIRVReflection::BasicTypeClass::Image && reflectionVariable._basicType->_class != SPIRVReflection::BasicTypeClass::SampledImage && reflectionVariable._basicType->_class != SPIRVReflection::BasicTypeClass::Sampler));
 		case DescriptorType::UnorderedAccessBuffer:
 		case DescriptorType::UnorderedAccessBufferDynamicOffset:
 			return reflectionVariable._isStructType || reflectionVariable._isRuntimeArrayStructType || (reflectionVariable._resourceType && reflectionVariable._resourceType->_category == SPIRVReflection::ResourceCategory::Buffer && reflectionVariable._resourceType->_readWriteVariation);
@@ -400,7 +400,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		case DescriptorType::UnorderedAccessTexelBuffer:
 			return !reflectionVariable._isStructType && !reflectionVariable._isRuntimeArrayStructType && reflectionVariable._resourceType && reflectionVariable._resourceType->_category == SPIRVReflection::ResourceCategory::Buffer && reflectionVariable._resourceType->_readWriteVariation;
 		case DescriptorType::Sampler:
-			return !reflectionVariable._isStructType && !reflectionVariable._isRuntimeArrayStructType && reflectionVariable._basicType && *reflectionVariable._basicType == SPIRVReflection::BasicType::Sampler; 
+			return !reflectionVariable._isStructType && !reflectionVariable._isRuntimeArrayStructType && reflectionVariable._basicType && reflectionVariable._basicType->_class == SPIRVReflection::BasicTypeClass::Sampler; 
 		case DescriptorType::InputAttachment:
 			return (reflectionVariable._binding._inputAttachmentIndex != ~0u) && reflectionVariable._resourceType && reflectionVariable._resourceType->_category == SPIRVReflection::ResourceCategory::InputAttachment;
 		case DescriptorType::Empty:
@@ -1677,9 +1677,9 @@ namespace RenderCore { namespace Metal_Vulkan
 
 		DescriptorSlot result;
 		if (varinfo._basicType) {
-			if (*varinfo._basicType == SPIRVReflection::BasicType::Image || *varinfo._basicType == SPIRVReflection::BasicType::SampledImage) {
+			if (varinfo._basicType->_class == SPIRVReflection::BasicTypeClass::Image || varinfo._basicType->_class == SPIRVReflection::BasicTypeClass::SampledImage) {
 				result._type = DescriptorType::SampledTexture;
-			} else if (*varinfo._basicType == SPIRVReflection::BasicType::Sampler) {
+			} else if (varinfo._basicType->_class == SPIRVReflection::BasicTypeClass::Sampler) {
 				result._type = DescriptorType::Sampler;
 			} else
 				result._type = DescriptorType::UniformBuffer;

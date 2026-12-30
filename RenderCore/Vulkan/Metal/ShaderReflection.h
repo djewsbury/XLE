@@ -53,7 +53,8 @@ namespace RenderCore { namespace Metal_Vulkan
         //
         //      Types
         //
-        enum class BasicType { Int, Float, Bool, Image, Sampler, SampledImage };
+        enum class BasicTypeClass { Int, Float, Bool, Image, Sampler, SampledImage };
+        struct BasicType { BasicTypeClass _class; unsigned _bitWidth; };
         enum class StorageClass { UniformConstant, Input, Uniform, Output, Workgroup, CrossWorkgroup, Private, Function, Generic, PushConstant, AtomicCounter, Image, StorageBuffer, Unknown };
         struct VectorType { ObjectId _componentType; unsigned _componentCount; };
         struct PointerType { ObjectId _targetType; StorageClass _storage; };
@@ -68,10 +69,15 @@ namespace RenderCore { namespace Metal_Vulkan
             bool _readWriteVariation = false;    // (eg, RWTexture2D and RWBuffer<> texel buffers)
         };
 
+        struct StructType
+        {
+            std::vector<ObjectId> _memberTypes;
+        };
+
         std::vector<std::pair<ObjectId, BasicType>>     _basicTypes;
         std::vector<std::pair<ObjectId, VectorType>>    _vectorTypes;
         std::vector<std::pair<ObjectId, PointerType>>   _pointerTypes;
-        std::vector<ObjectId>                           _structTypes;
+        std::vector<std::pair<ObjectId, StructType>>    _structTypes;
         std::vector<ObjectId>                           _runtimeArrayStructTypes;
         std::vector<std::pair<ObjectId, ArrayType>>     _arrayTypes;
         std::vector<std::pair<ObjectId, ResourceType>>  _resourceTypes;
@@ -108,7 +114,8 @@ namespace RenderCore { namespace Metal_Vulkan
 
 		std::ostream& DescribeVariable(std::ostream& str, ObjectId variable) const;
 		StringSection<> GetName(ObjectId objectId) const;
-        ObjectId DecayType(ObjectId type) const;
+        ObjectId DecayType(ObjectId type, bool decayArrays=true) const;
+        size_t GetTypeSize(ObjectId type) const;
 
         SPIRVReflection(IteratorRange<const void*> byteCode);
         SPIRVReflection();

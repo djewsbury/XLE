@@ -10,6 +10,10 @@
 #define HAS_SPIRV_HEADERS
 #if defined(HAS_SPIRV_HEADERS)
 
+#if defined(_DEBUG)
+#define SPV_ENABLE_UTILITY_CODE
+#endif
+
 #include "../../../Utility/MemoryUtils.h"
 #include "../../../Utility/StringFormat.h"
 #include "../../../Utility/FastParseValue.h"
@@ -320,21 +324,24 @@ namespace RenderCore { namespace Metal_Vulkan
             case OpConstant:
                 {
                     auto i = std::find_if(_basicTypes.begin(), _basicTypes.end(), [q=paramStart[0]](auto c) { return c.first == q; });
-                    if (i!=_basicTypes.end() && i->second == BasicType::Int)
+                    if (i!=_basicTypes.end() && i->second._class == BasicTypeClass::Int)
                         _integerConstants.emplace_back(paramStart[1], paramStart[2]);
                 }
                 break;
 
             case OpTypeBool:
-                _basicTypes.emplace_back(paramStart[0], BasicType::Bool);
+                assert(wordCount >= 2);
+                _basicTypes.emplace_back(paramStart[0], BasicType{BasicTypeClass::Bool, paramStart[1]});
                 break;
 
-            case OpTypeFloat:  
-                _basicTypes.emplace_back(paramStart[0], BasicType::Float);
+            case OpTypeFloat:
+                assert(wordCount >= 3); // bool isSigned = paramStart[2];
+                _basicTypes.emplace_back(paramStart[0], BasicType{BasicTypeClass::Float, paramStart[1]});
                 break;
 
-            case OpTypeInt:  
-                _basicTypes.emplace_back(paramStart[0], BasicType::Int);
+            case OpTypeInt:
+                assert(wordCount >= 3); // bool isSigned = paramStart[2];
+                _basicTypes.emplace_back(paramStart[0], BasicType{BasicTypeClass::Int, paramStart[1]});
                 break;
 
             case OpTypeVector:  
@@ -342,11 +349,11 @@ namespace RenderCore { namespace Metal_Vulkan
                 break;
 
             case OpTypeSampler:
-                _basicTypes.emplace_back(paramStart[0], BasicType::Sampler);
+                _basicTypes.emplace_back(paramStart[0], BasicType{BasicTypeClass::Sampler, 0});
                 break;
 
             case OpTypeSampledImage:
-                _basicTypes.emplace_back(paramStart[0], BasicType::SampledImage);
+                _basicTypes.emplace_back(paramStart[0], BasicType{BasicTypeClass::SampledImage, 0});
                 break;
 
             case OpTypeImage:
@@ -372,8 +379,12 @@ namespace RenderCore { namespace Metal_Vulkan
             case OpTypeStruct:
                 if (wordCount >= 3 && std::find(runtimeArrayTypes.begin(), runtimeArrayTypes.end(), paramStart[1]) != runtimeArrayTypes.end()) {
                     _runtimeArrayStructTypes.push_back(paramStart[0]);
-                } else
-                    _structTypes.push_back(paramStart[0]);
+                } else {
+                    // the parameters after the first are the types of the contained members
+                    SPIRVReflection::StructType str;
+                    str._memberTypes = { &paramStart[1], &paramStart[wordCount] };
+                    _structTypes.emplace_back(paramStart[0], std::move(str));
+                }
                 break;
 
             case OpTypePointer:  
@@ -402,13 +413,13 @@ namespace RenderCore { namespace Metal_Vulkan
 
         // Our tables should be in near-sorted order, but are not guaranteed to be sorted.
         // So we have to sort here. Since they are near-sorted, quick sort is not ideal, but
-        // 
-        std::sort(_basicTypes.begin(), _basicTypes.end(), CompareFirst<ObjectId, BasicType>());
-        std::sort(_vectorTypes.begin(), _vectorTypes.end(), CompareFirst<ObjectId, VectorType>());
-        std::sort(_pointerTypes.begin(), _pointerTypes.end(), CompareFirst<ObjectId, PointerType>());
-        std::sort(_arrayTypes.begin(), _arrayTypes.end(), CompareFirst<ObjectId, ArrayType>());
-        std::sort(_variables.begin(), _variables.end(), CompareFirst<ObjectId, Variable>());
-        std::sort(_resourceTypes.begin(), _resourceTypes.end(), CompareFirst<ObjectId, ResourceType>());
+        std::sort(b2e(_basicTypes), CompareFirst2{});
+        std::sort(b2e(_vectorTypes), CompareFirst2{});
+        std::sort(b2e(_pointerTypes), CompareFirst2{});
+        std::sort(b2e(_arrayTypes), CompareFirst2{});
+        std::sort(b2e(_variables), CompareFirst2{});
+        std::sort(b2e(_resourceTypes), CompareFirst2{});
+        std::sort(b2e(_structTypes), CompareFirst2{});
 
         // build the quick lookup table, which matches hash names to binding values
         for (auto& b:_bindings) {
@@ -553,7 +564,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		return str;
 	}
 
-    auto SPIRVReflection::DecayType(ObjectId type) const -> ObjectId
+    auto SPIRVReflection::DecayType(ObjectId type, bool decayArrays) const -> ObjectId
     {
         for (;;) {
             auto ptr = LowerBound(_pointerTypes, type);
@@ -562,15 +573,47 @@ namespace RenderCore { namespace Metal_Vulkan
                 continue;
             }
 
-            auto array = LowerBound(_arrayTypes, type);
-            if (array != _arrayTypes.end() && array->first == type) {
-                type = array->second._elementType;
-                continue;
+            if (decayArrays) {
+                auto array = LowerBound(_arrayTypes, type);
+                if (array != _arrayTypes.end() && array->first == type) {
+                    type = array->second._elementType;
+                    continue;
+                }
             }
 
             break;
         }
         return type;
+    }
+    
+    size_t SPIRVReflection::GetTypeSize(ObjectId type) const
+    {
+        if (auto array = LowerBound(_arrayTypes, type); array != _arrayTypes.end() && array->first == type)
+            return GetTypeSize(array->second._elementType) * array->second._elementCount;        // assume dense packing
+
+        if (auto vec = LowerBound(_vectorTypes, type); vec != _vectorTypes.end() && vec->first == type)
+            return GetTypeSize(vec->second._componentType) * vec->second._componentCount;        // assume dense packing
+
+        if (auto ptr = LowerBound(_pointerTypes, type); ptr != _pointerTypes.end() && ptr->first == type) {
+            assert(0);      // pointer type size unclear
+        }
+
+        if (auto basicType = LowerBound(_basicTypes, type); basicType != _basicTypes.end() && basicType->first == type)
+            return basicType->second._bitWidth/8;
+
+        if (auto structType = LowerBound(_structTypes, type); structType != _structTypes.end() && structType->first == type) {
+            // the largest member.offset + member.size
+            size_t result = 0;
+            for (auto m:_memberBindings)
+                if (m.first.first == type && m.second._offset != ~0u) {
+                    auto memberIndex = m.first.second;
+                    if (memberIndex < structType->second._memberTypes.size())
+                        result = std::max(result, m.second._offset + GetTypeSize(structType->second._memberTypes[memberIndex]));
+                }
+            return result;
+        }
+
+        return 0;
     }
 
 	std::ostream& SPIRVReflection::DescribeVariable(std::ostream& str, ObjectId variable) const
@@ -675,7 +718,21 @@ namespace RenderCore { namespace Metal_Vulkan
             glslang::SpirvToolsDisassemble(str, spirv);
             str << std::endl;
         #else
-            str << "SpirvToolsDisassemble not enabled";
+            using namespace spv;
+            auto* bci = ((const uint32_t*)byteCode.begin()) + 5;
+            while (bci < byteCode.end()) {
+                // Instruction wordCount and opcode
+                unsigned int firstWord = *bci;
+                unsigned wordCount = firstWord >> WordCountShift;
+                Op opCode = (Op)(firstWord & OpCodeMask);
+                auto paramStart = bci+1;
+                bci += wordCount;
+
+                str << OpToString(opCode) << " ";
+                for (unsigned c=0; c<wordCount-1; ++c)
+                    str << paramStart[c] << ", ";
+                str << std::endl;
+            }
         #endif
         return str;
     }
