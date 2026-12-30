@@ -106,6 +106,19 @@ namespace RenderCore { namespace Techniques
 		return result;
 	}
 
+	static void CheckPipeline(const GraphicsPipelineDesc& pipeline, const VertexInputStates& inputStates)
+	{
+		#if defined(_DEBUG)
+			auto& vShader = pipeline._shaders[0];
+			if (vShader.index() == 1 && XlFindStringI(std::get<ShaderCompileResourceName>(vShader)._filename, "nopatches")) {
+				bool hasPosition = false;
+				for (auto& a:inputStates._inputAssembly) hasPosition |= (a._semanticName == "POSITION" || a._semanticName == "LOCALPOSITION");
+				for (auto& a:inputStates._miniInputAssembly) hasPosition |= (a._semanticHash == ConstHash64("POSITION") || a._semanticHash == ConstHash64("LOCALPOSITION"));
+				assert(hasPosition);		// must have position for nopatches shader
+			}
+		#endif
+	}
+
 	void PipelineCollection::CreateGraphicsPipelineInternal(
 		std::promise<GraphicsPipelineAndLayout>&& promise,
 		PipelineLayoutOptions&& pipelineLayout,
@@ -118,6 +131,7 @@ namespace RenderCore { namespace Techniques
 			TRY {
 				auto immediatePipelineDesc = pipelineDescWithFilteringFuture.get();
 				auto cfgDepVal = MakeConfigurationDepVal(*immediatePipelineDesc);
+				CheckPipeline(*immediatePipelineDesc->_pipelineDesc, inputStates);
 
 				ScopedLock(_sharedPools->_lock);
 				UniqueShaderVariationSet::FilteredSelectorSet filteredSelectors[dimof(GraphicsPipelineDesc::_shaders)];
@@ -156,6 +170,7 @@ namespace RenderCore { namespace Techniques
 						
 					TRY {
 						auto cfgDepVal = MakeConfigurationDepVal(*pipelineDescWithFiltering);
+						CheckPipeline(*pipelineDescWithFiltering->_pipelineDesc, VertexInputStates{inputAssembly, miniInputAssembly, topology});
 
 						ScopedLock(sharedPools->_lock);
 						UniqueShaderVariationSet::FilteredSelectorSet filteredSelectors[dimof(GraphicsPipelineDesc::_shaders)];

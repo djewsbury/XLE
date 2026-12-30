@@ -234,6 +234,25 @@ namespace RenderCore { namespace Techniques
 		return IllumType::NoPerPixel;
 	}
 
+	static bool HasPOSITION(IteratorRange<const uint64_t*> iaAttributes)
+	{
+		bool hasPosition = false;
+		for (auto& a:iaAttributes) hasPosition |= (a == "POSITION"_h || a == "LOCALPOSITION"_h);
+		return hasPosition;
+	}
+
+	static void ValidatePipeline(const GraphicsPipelineDesc& pipeline, IteratorRange<const uint64_t*> iaAttributes, const RenderCore::Assets::RenderStateSet& stateSet)
+	{
+		#if defined(_DEBUG)
+			// When using a "nopatches" variant for the vertex shader, we must have POSITION or LOCALPOSITION input
+			// If not, we will hit a binding error later
+			auto& vShader = pipeline._shaders[0];
+			if (vShader.index() == 1 && XlFindStringI(std::get<ShaderCompileResourceName>(vShader)._filename, "nopatches")) {
+				assert(HasPOSITION(iaAttributes));
+			}
+		#endif
+	}
+
 	class TechniqueDelegate_Deferred : public ITechniqueDelegate
 	{
 	public:
@@ -323,6 +342,7 @@ namespace RenderCore { namespace Techniques
 			nascentDesc->_depVal = _techniqueFileHelper.GetDependencyValidation();
 			PrepareShadersFromTechniqueEntry(*nascentDesc, mergedTechEntry, shaderPatches, std::move(vsPatchExpansions), std::move(psPatchExpansions));
 
+			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			return nascentDesc;
 		}
 
@@ -483,6 +503,7 @@ namespace RenderCore { namespace Techniques
 			if (shaderPatches && !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Pixel).IsEmpty())
 				nascentDesc->_shaders[(unsigned)ShaderStage::Pixel] = MakeShaderCompileResourceName(shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Pixel));
 
+			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			nascentDesc->_depVal = _depVal;
 			return nascentDesc;
 		}
@@ -607,14 +628,14 @@ namespace RenderCore { namespace Techniques
 			nascentDesc->_depthStencil = CommonResourceBox::s_dsReadWriteCloserThan;
 
 			auto illumType = shaderPatches ? CalculateIllumType(shaderPatches->GetInterface()) : IllumType::NoPerPixel;
-			// note -- HLSL vertex shaders have not be configured for shadow gen yet, so we must fall back to the old method for the moment
-			// the SpriteTechnique method is still a little awkward for overriding default behaviour (in this case, we need shadow gen shaders
-			// to calculate SV_Position from WORLDPOSITION differently). We can do it, just not in a very expressive and reliable way
 			if (_techniqueFileHelper._shadowGen || (!shaderPatches || illumType != IllumType::SpriteTechnique)) {
 
 				// SV_SpritePS aren't supported via this path, and generate Vulkan warnings. Let's just suppress them
 				if (shaderPatches->GetInterface().HasPatchType("SV_SpritePS"_h))
 					return nullptr;
+
+				if (!HasPOSITION(iaAttributes))
+					return nullptr;		// can't deal with geometry that doesn't have POSITION or LOCALPOSITION
 
 				const TechniqueEntry* psTechEntry = &_techniqueFileHelper._noPatches;
 				const TechniqueEntry* vsTechEntry = &_techniqueFileHelper._vsNoPatchesSrc;
@@ -652,6 +673,7 @@ namespace RenderCore { namespace Techniques
 
 			}
 
+			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			return nascentDesc;
 		}
 
@@ -864,6 +886,7 @@ namespace RenderCore { namespace Techniques
 				nascentDesc->_manualSelectorFiltering.EnforceSelectorRelevance("NOEARLYDEPTHSTENCIL", "1");
 			}
 
+			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			return nascentDesc;
 		}
 
@@ -1039,6 +1062,7 @@ namespace RenderCore { namespace Techniques
 			if (shaderPatches && !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Pixel).IsEmpty())
 				nascentDesc->_shaders[(unsigned)ShaderStage::Pixel] = MakeShaderCompileResourceName(shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Pixel));
 
+			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			return nascentDesc;
 		}
 
@@ -1193,6 +1217,7 @@ namespace RenderCore { namespace Techniques
 			mergedTechEntry.MergeIn(*psTechEntry);
 
 			PrepareShadersFromTechniqueEntry(*nascentDesc, mergedTechEntry, shaderPatches, std::move(vsPatchExpansions), std::move(psPatchExpansions));
+			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			return nascentDesc;
 		}
 
@@ -1309,6 +1334,7 @@ namespace RenderCore { namespace Techniques
 
 			PrepareShadersFromTechniqueEntry(*nascentDesc, mergedTechEntry, shaderPatches, std::move(vsPatchExpansions), std::move(psPatchExpansions));
 			nascentDesc->_manualSelectorFiltering.SetSelector("INTERSECTION_TEST", _testTypeParameter);
+			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			return nascentDesc;
 		}
 
