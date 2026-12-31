@@ -121,6 +121,7 @@ namespace RenderCore { namespace Techniques
 		struct CompletedPipeline
 		{
 			volatile VisibilityMarkerId _visibilityMarker = ~VisibilityMarkerId(0);
+			volatile VisibilityMarkerId _invalidVisibilityMarker = ~VisibilityMarkerId(0);
 			Pipeline _pipeline; 
 			::Assets::DependencyValidation _depVal;
 			const ::Assets::DependencyValidation& GetDependencyValidation() const { return _depVal; }
@@ -325,12 +326,13 @@ namespace RenderCore { namespace Techniques
 		#endif
 
 		unsigned sequencerIdx = unsigned(seqCfgId);
-		bool pending = sequencerIdx >= _completedPipelines.size() || _completedPipelines[sequencerIdx]._visibilityMarker > visibilityMarker;
-		if (pending || !_completedPipelines[sequencerIdx]._pipeline._metalPipeline) {
-			pendingFlag |= pending;
-			return nullptr;
-		}
-		return &_completedPipelines[sequencerIdx]._pipeline;
+		bool ready = sequencerIdx < _completedPipelines.size() && _completedPipelines[sequencerIdx]._visibilityMarker <= visibilityMarker;
+		if (expect_evaluation(ready, true))
+			return &_completedPipelines[sequencerIdx]._pipeline;
+
+		bool invalid = sequencerIdx < _completedPipelines.size() && _completedPipelines[sequencerIdx]._invalidVisibilityMarker <= visibilityMarker;
+		pendingFlag |= !invalid;		// if we're not yet marked invalid or ready, we're still pending
+		return nullptr;
 	}
 
 	PipelineLayoutOptions PipelineAccelerator::PatchPipelineLayout(
@@ -449,6 +451,7 @@ namespace RenderCore { namespace Techniques
 	{
 	public:
 		volatile VisibilityMarkerId _visibilityMarker = ~VisibilityMarkerId(0);
+		volatile VisibilityMarkerId _invalidVisibilityMarker = ~VisibilityMarkerId(0);
 		ActualizedDescriptorSet _completed;
 
 		std::shared_future<std::vector<ActualizedDescriptorSet>> _pending;
@@ -460,7 +463,6 @@ namespace RenderCore { namespace Techniques
 		#endif
 		uint64_t _constructionContextGuid = 0;
 		std::string _name;
-		bool _invalidUnreliable = false;
 	};
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -747,7 +749,7 @@ namespace RenderCore { namespace Techniques
 		}
 
 		auto& completed = pipelineAccelerator._completedPipelines[seqIndex];
-		promise.set_value((VisibilityMarkerId)completed._visibilityMarker); // includes invalid, & not pending case
+		promise.set_value((VisibilityMarkerId)std::min(completed._visibilityMarker, completed._invalidVisibilityMarker)); // includes invalid, & not pending case
 	}
 
 	std::future<std::pair<VisibilityMarkerId, BufferUploads::CommandListID>> PipelineAcceleratorPool::GetDescriptorSetMarker(DescriptorSetAccelerator& accelerator) const
@@ -787,7 +789,7 @@ namespace RenderCore { namespace Techniques
 
 		std::promise<std::pair<VisibilityMarkerId, BufferUploads::CommandListID>> immediatePromise;
 		assert(accelerator._completed._completionCommandList != ~0u);		// use zero when not required
-		immediatePromise.set_value(std::make_pair((VisibilityMarkerId)accelerator._visibilityMarker, accelerator._completed._completionCommandList));
+		immediatePromise.set_value(std::make_pair((VisibilityMarkerId)std::min(accelerator._visibilityMarker, accelerator._invalidVisibilityMarker), accelerator._completed._completionCommandList));
 		return immediatePromise.get_future();
 	}
 
@@ -813,16 +815,21 @@ namespace RenderCore { namespace Techniques
 		return pipelineAccelerator.TryGetPipeline(seqCfg, visibilityMarker, pendingFlag);
 	}
 
-	const ActualizedDescriptorSet* TryGetDescriptorSet(DescriptorSetAccelerator& accelerator, VisibilityMarkerId visibilityMarker)
+	const ActualizedDescriptorSet* TryGetDescriptorSet(DescriptorSetAccelerator& accelerator, VisibilityMarkerId visibilityMarker, bool& pendingFlag)
 	{
 		#if defined(PA_ADDITIONAL_THREADING_CHECKS)
 			assert(accelerator._ownerPool);
 			AssertPipelineUsageLock(*accelerator._ownerPool);
 		#endif
-		if (accelerator._visibilityMarker > visibilityMarker) return nullptr;
-		return &accelerator._completed;
+		if (expect_evaluation(accelerator._visibilityMarker <= visibilityMarker, true))
+			return &accelerator._completed;
+
+		bool invalid = accelerator._invalidVisibilityMarker <= visibilityMarker;
+		pendingFlag |= !invalid;
+		return nullptr;
 	}
 
+#if 0
 	bool IsInvalid_UnreliableTest(DescriptorSetAccelerator& accelerator, VisibilityMarkerId visibilityMarker)
 	{
 		// This is not ideal because we're just checking a pool in "accelerator". There are potential issues with
@@ -836,6 +843,7 @@ namespace RenderCore { namespace Techniques
 		if (accelerator._visibilityMarker <= visibilityMarker) return false;
 		return accelerator._invalidUnreliable;
 	}
+#endif
 
 	::Assets::DependencyValidation TryGetDependencyValidation(DescriptorSetAccelerator& accelerator)
 	{
@@ -1056,7 +1064,6 @@ namespace RenderCore { namespace Techniques
 			} else
 				result = std::make_shared<DescriptorSetAccelerator>();
 
-			result->_invalidUnreliable = false;
 			result->_pending = promise.get_future();
 			if (cachei != _descriptorSetAccelerators.end() && cachei->first == hash) {
 				cachei->second = result;		// (we replaced one that expired)
@@ -1511,27 +1518,31 @@ namespace RenderCore { namespace Techniques
 				accelerator->_completedPipelines[seqIdx]._depVal = pipeline.GetDependencyValidation();
 				accelerator->_completedPipelines[seqIdx]._pipeline = std::move(pipeline);
 				accelerator->_completedPipelines[seqIdx]._visibilityMarker = newVisibilityMarker;
+				accelerator->_completedPipelines[seqIdx]._invalidVisibilityMarker = ~VisibilityMarkerId(0);
 				accelerator->_hasCompletedPipelineConstructionLock[seqIdx] = true;
 			} CATCH(const ::Assets::Exceptions::ConstructionError& e) {
 				// we've gone invalid
 				Log(Warning) << "PipelineAccelerator invalid: " << e.what() << std::endl;
 				accelerator->_completedPipelines[seqIdx]._depVal = e.GetDependencyValidation();
 				accelerator->_completedPipelines[seqIdx]._pipeline = {};
-				accelerator->_completedPipelines[seqIdx]._visibilityMarker = newVisibilityMarker;
+				accelerator->_completedPipelines[seqIdx]._visibilityMarker = ~VisibilityMarkerId(0);
+				accelerator->_completedPipelines[seqIdx]._invalidVisibilityMarker = newVisibilityMarker;
 				accelerator->_hasCompletedPipelineConstructionLock[seqIdx] = false;
 			} CATCH(const ::Assets::Exceptions::InvalidAsset& e) {
 				// we've gone invalid
 				Log(Warning) << "PipelineAccelerator invalid: " << e.what() << std::endl;
 				accelerator->_completedPipelines[seqIdx]._depVal = e.GetDependencyValidation();
 				accelerator->_completedPipelines[seqIdx]._pipeline = {};
-				accelerator->_completedPipelines[seqIdx]._visibilityMarker = newVisibilityMarker;
+				accelerator->_completedPipelines[seqIdx]._visibilityMarker = ~VisibilityMarkerId(0);
+				accelerator->_completedPipelines[seqIdx]._invalidVisibilityMarker = newVisibilityMarker;
 				accelerator->_hasCompletedPipelineConstructionLock[seqIdx] = false;
 			} CATCH(const std::exception& e) {
 				// we've gone invalid (no dep val)
 				Log(Warning) << "PipelineAccelerator invalid: " << e.what() << std::endl;
 				accelerator->_completedPipelines[seqIdx]._depVal = {};
 				accelerator->_completedPipelines[seqIdx]._pipeline = {};
-				accelerator->_completedPipelines[seqIdx]._visibilityMarker = newVisibilityMarker;
+				accelerator->_completedPipelines[seqIdx]._visibilityMarker = ~VisibilityMarkerId(0);
+				accelerator->_completedPipelines[seqIdx]._invalidVisibilityMarker = newVisibilityMarker;
 				accelerator->_hasCompletedPipelineConstructionLock[seqIdx] = false;
 			} CATCH_END
 		}
@@ -1552,36 +1563,36 @@ namespace RenderCore { namespace Techniques
 			TRY
 			{
 				auto completed = descSet->_pending.get();
-				descSet->_invalidUnreliable = false;
 				if (!completed.empty()) {
 					descSet->_depVal = completed.begin()->GetDependencyValidation();
 					descSet->_completed = std::move(*completed.begin());
 				} else descSet->_completed = {};		// null desc set (ie, expecting to be used with a pipeline layout with no material desc set entry) -- but no depVal tracking
 				descSet->_visibilityMarker = newVisibilityMarker;
+				descSet->_invalidVisibilityMarker = ~VisibilityMarkerId(0);
 				descSet->_pending = {};
 			} CATCH(const ::Assets::Exceptions::ConstructionError& e) {
 				// we've gone invalid
 				Log(Warning) << "DescriptorSetAccelerator invalid: " << e.what() << std::endl;
-				descSet->_invalidUnreliable = true;
 				descSet->_depVal = e.GetDependencyValidation();
 				descSet->_completed = {};
-				descSet->_visibilityMarker = newVisibilityMarker;
+				descSet->_visibilityMarker = ~VisibilityMarkerId(0);
+				descSet->_invalidVisibilityMarker = newVisibilityMarker;
 				descSet->_pending = {};
 			} CATCH(const ::Assets::Exceptions::InvalidAsset& e) {
 				// we've gone invalid
 				Log(Warning) << "DescriptorSetAccelerator invalid: " << e.what() << std::endl;
-				descSet->_invalidUnreliable = true;
 				descSet->_depVal = e.GetDependencyValidation();
 				descSet->_completed = {};
-				descSet->_visibilityMarker = newVisibilityMarker;
+				descSet->_visibilityMarker = ~VisibilityMarkerId(0);
+				descSet->_invalidVisibilityMarker = newVisibilityMarker;
 				descSet->_pending = {};
 			} CATCH(const std::exception& e) {
 				// we've gone invalid (no dep val)
 				Log(Warning) << "DescriptorSetAccelerator invalid: " << e.what() << std::endl;
-				descSet->_invalidUnreliable = true;
 				descSet->_depVal = {};
 				descSet->_completed = {};
-				descSet->_visibilityMarker = newVisibilityMarker;
+				descSet->_visibilityMarker = ~VisibilityMarkerId(0);
+				descSet->_invalidVisibilityMarker = newVisibilityMarker;
 				descSet->_pending = {};
 			} CATCH_END
 		}

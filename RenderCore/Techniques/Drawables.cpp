@@ -153,8 +153,8 @@ namespace RenderCore { namespace Techniques
 
 				const ActualizedDescriptorSet* matDescSet = nullptr;
 				if (drawable._descriptorSet) {
-					matDescSet = TryGetDescriptorSet(*drawable._descriptorSet, acceleratorVisibilityId);
-					if (expect_evaluation(!matDescSet, false)) { somethingPending = !IsInvalid_UnreliableTest(*drawable._descriptorSet, acceleratorVisibilityId); continue; }
+					matDescSet = TryGetDescriptorSet(*drawable._descriptorSet, acceleratorVisibilityId, somethingPending);
+					if (expect_evaluation(!matDescSet, false)) continue;
 					// hack -- ensure the correct command list is requested (this is intended to have been done earlier)
 					parserContext._requiredBufferUploadsCommandList = std::max(parserContext._requiredBufferUploadsCommandList, matDescSet->GetCompletionCommandList());
 					assert(parserContext._requiredBufferUploadsCommandList >= matDescSet->GetCompletionCommandList());	// parser context must be configured for this completion cmd list before getting here

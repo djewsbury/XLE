@@ -107,8 +107,7 @@ namespace RenderCore { namespace Techniques
 	};
 
 	const IPipelineAcceleratorPool::Pipeline* TryGetPipeline(PipelineAccelerator& pipelineAccelerator, const SequencerConfig& sequencerConfig, VisibilityMarkerId, bool& pendingFlag);
-	const ActualizedDescriptorSet* TryGetDescriptorSet(DescriptorSetAccelerator& accelerator, VisibilityMarkerId);
-	bool IsInvalid_UnreliableTest(DescriptorSetAccelerator& accelerator, VisibilityMarkerId visibilityMarker);
+	const ActualizedDescriptorSet* TryGetDescriptorSet(DescriptorSetAccelerator& accelerator, VisibilityMarkerId, bool& pendingFlag);
 	::Assets::DependencyValidation TryGetDependencyValidation(DescriptorSetAccelerator& accelerator);
 	ICompiledPipelineLayout* TryGetCompiledPipelineLayout(const SequencerConfig& sequencerConfig, VisibilityMarkerId);
 	std::pair<unsigned, unsigned> GetStencilRefValues(const SequencerConfig& sequencerConfig);
