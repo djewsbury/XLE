@@ -106,16 +106,19 @@ function returns [struct Function result = (struct Function){~0u, ~0u, ~0u, UINT
 parameterStruct returns [struct ParameterStruct result = (struct ParameterStruct){~0u, UINT_MAX, 0}]
 	: ^((STRUCT | CBUFFER)
 			n=identifier { result._name = n; }
-			(^(VARIABLE t=typeName
-				(
-					^(VARIABLE_NAME n=identifier subscript* (s=semantic|{s=~0u;}))
-					{
-						VariableId var = Variable_Register(ctx, n, t, s);
-						result._firstParameter = (var < result._firstParameter) ? var : result._firstParameter;
-						result._lastParameter = (var > result._lastParameter) ? var : result._lastParameter;
-					}
-				)*
-			))*
+			(
+				^(VARIABLE t=typeName
+					(
+						^(VARIABLE_NAME n=identifier subscript* (s=semantic|{s=~0u;}))
+						{
+							VariableId var = Variable_Register(ctx, n, t, s);
+							result._firstParameter = (var < result._firstParameter) ? var : result._firstParameter;
+							result._lastParameter = (var > result._lastParameter) ? var : result._lastParameter;
+						}
+					)*
+				)
+				| function
+			)*
 		)
 	;
 

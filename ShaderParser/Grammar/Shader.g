@@ -36,7 +36,6 @@ tokens
 	STRUCT;
 	CBUFFER;
 	FUNCTION;
-	CLASS;
 	
 	LOCAL_VAR;
 	SEMANTIC;
@@ -166,9 +165,9 @@ structure_field
 	;
 
 class_field
-	:	variable ';'!
+	:	structure_field
 	|	cbuffer
-	|	function_signature ';'!
+	|	function_signature (';' | block) -> ^(FUNCTION function_signature block?)
 	;
 	
 variablename_single : id=ident sub+=subscript* sem=semantic? registerAssignment? ('=' e=expression)? -> ^(VARIABLE_NAME $id $sub* $sem?);
@@ -196,13 +195,8 @@ registerAssignment
 	;
 	
 structure
-	:	'struct' ident '{' fields+=structure_field* '}' variablename_list?
+	:	('struct'|'interface'|'class') ident '{' fields+=class_field* '}' variablename_list?
 		-> ^(STRUCT ident $fields*)
-	;
-
-interface_class
-	:	('interface'|'class') ident '{' fields+=class_field* '}'
-		-> ^(CLASS ident $fields*)
 	;
 
 cbuffer
@@ -222,7 +216,7 @@ identifierOrLiteralList : identifierOrLiteral (','! identifierOrLiteral)*;
 functionAttributes : ('[' functionAttributeType ('(' identifierOrLiteralList ')')? ']')*;
 
 function_signature
-	:	functionAttributes ret=type_name name=ident '(' args=formal_arglist ')' semantic?
+	:	functionAttributes 'static'? ret=type_name (ident '::')? name=ident '(' args=formal_arglist ')' semantic?
 		-> $name $ret $args semantic?
 	;
 
@@ -425,11 +419,16 @@ postfixExpression
 	|	primary
 	;
 
+scopedIdent
+	:	ident '::' (scopedIdent|ident)
+	;
+
 primary
 	:	literal
 	|	ident
 	|	parExpression
 	|	curly_brace_initialiser
+	| 	scopedIdent
 	;
 
 parExpression
