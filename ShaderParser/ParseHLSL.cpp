@@ -150,6 +150,7 @@ extern "C" FormalArgId FormalArg_Register(const void* ctx, struct SSPFormalArg a
 				w->GetString(arg._name), 
 				GraphLanguage::ParameterDirection::Out,
 				w->GetString(arg._semantic) });
+	assert((arg._directionFlags & directionFlagIn) || (arg._directionFlags & directionFlagOut));		// must have either in or out set; otherwise we return an invalid id
 	return result;
 }
 

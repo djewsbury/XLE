@@ -195,8 +195,8 @@ registerAssignment
 	;
 	
 structure
-	:	('struct'|'interface'|'class') ident '{' fields+=class_field* '}' variablename_list?
-		-> ^(STRUCT ident $fields*)
+	:	('struct'|'interface'|'class') ident '{' fields+=class_field* '}' variablename_list? -> ^(STRUCT ident $fields*)
+	|	('struct'|'interface'|'class') ident ->			// fwddcl only
 	;
 
 cbuffer
@@ -285,10 +285,15 @@ formal_arglist
 	:	formal_arg ((',' formal_arg)|isolated_macro)* -> formal_arg+
 	|
 	;
+
+formal_arg_type_and_name
+	: type_name ident subscript* -> ident type_name subscript*
+	| type_name subscript* -> type_name subscript*
+	;
 	
 formal_arg
-	:	(dir=direction | storage_class | type_modifier)* geometryPrimitiveType? ty=type_name id=ident sub+=subscript* sem=semantic? ('=' expression)?
-		-> ^(FORMAL_ARG $id $ty $sub* $sem? $dir?)
+	:	(dir=direction | storage_class | type_modifier)* geometryPrimitiveType? tn=formal_arg_type_and_name sem=semantic? ('=' expression)?
+		-> ^(FORMAL_ARG $tn $sem? $dir)
 	;
 	
 direction

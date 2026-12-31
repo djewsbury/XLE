@@ -80,7 +80,7 @@ subscript : SUBSCRIPT;
 
 formalArg returns [struct FormalArg result = (struct FormalArg){~0u, ~0u, ~0u, 0}]
 	: ^(FORMAL_ARG
-			n=identifier { result._name = n; }
+			(n=identifier { result._name = n; })?
 			t=typeName { result._type = t; }
 			subscript*
 			(s=semantic { result._semantic = s; })?
