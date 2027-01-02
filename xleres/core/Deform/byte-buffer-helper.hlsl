@@ -17,6 +17,7 @@
 #define R10G10B10A2_UNORM 24
 #define R16G16B16A16_SNORM 13
 
+float  LoadAsFloat1(ByteAddressBuffer buffer, uint format, uint byteOffset);
 float2 LoadAsFloat2(ByteAddressBuffer buffer, uint format, uint byteOffset);
 float3 LoadAsFloat3(ByteAddressBuffer buffer, uint format, uint byteOffset);
 float4 LoadAsFloat4(ByteAddressBuffer buffer, uint format, uint byteOffset);
@@ -45,6 +46,31 @@ uint FloatToUNorm10(float x) { return (uint)clamp(x * float(0x3ff), 0.0, float(0
 
 float SNorm16ToFloat(uint x) { return clamp(SignExtend16(x) / float(0x7fff), -1.0, 1.0); }
 uint FloatToSNorm16(float x) { return int(clamp(x, -1.0, 1.0) * float(0x7fff)) & 0xffff; }
+
+float LoadAsFloat1(ByteAddressBuffer buffer, uint format, uint byteOffset)
+{
+	// requires that byteOffset be multiple of 4
+	if (format == R32_FLOAT || format == R32G32_FLOAT || format == R32G32B32_FLOAT || format == R32G32B32A32_FLOAT) {
+		return asfloat(buffer.Load(byteOffset));
+	} else if (format == R16G16B16A16_FLOAT || format == R16G16_FLOAT) {
+		uint A = buffer.Load(byteOffset);
+		return f16tof32(uint(A.x&0xffff));
+	} else if (format == R16G16B16A16_SNORM) {
+		uint A = buffer.Load(byteOffset);
+		return float(SNorm16ToFloat(A&0xffff));
+	} else if (format == R8G8B8A8_UNORM || format == R8G8B8_UNORM) {
+		uint A = buffer.Load(byteOffset);
+		return float(UNorm8ToFloat(A & 0xff));
+	} else if (format == R8G8B8A8_SNORM || format == R8G8B8_SNORM) {
+		uint A = buffer.Load(byteOffset);
+		return float(SNorm8ToFloat(A & 0xff));
+	} else if (format == R10G10B10A2_UNORM) {
+		uint A = buffer.Load(byteOffset);
+		return float(UNorm10ToFloat(A & 0x3ff));
+	} else {
+		return 0;	// trouble
+	}
+}
 
 float2 LoadAsFloat2(ByteAddressBuffer buffer, uint format, uint byteOffset)
 {

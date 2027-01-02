@@ -221,7 +221,8 @@ namespace UnitTests
 		auto resultBecomesVisibleAt = descSetMarker.get();		// stall
 		auto newVisibility = pool.VisibilityBarrier(resultBecomesVisibleAt.first);
 		REQUIRE(newVisibility >= resultBecomesVisibleAt.first);
-		auto result = RenderCore::Techniques::TryGetDescriptorSet(accelerator, newVisibility);
+		bool pendingFlag = false;
+		auto result = RenderCore::Techniques::TryGetDescriptorSet(accelerator, newVisibility, pendingFlag);
 		REQUIRE(result);
 		bu.StallAndMarkCommandListDependency(*pool.GetDevice()->GetImmediateContext(), resultBecomesVisibleAt.second);
 		return result;

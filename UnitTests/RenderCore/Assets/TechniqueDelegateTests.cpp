@@ -396,7 +396,7 @@ namespace UnitTests
 			pipeline = Techniques::TryGetPipeline(*pipelineAccelerator, *cfg, newVisibility, pendingFlag);
 			pipelineLayout = Techniques::TryGetCompiledPipelineLayout(*cfg, newVisibility);
 			if (descriptorSetAccelerator)
-				descriptorSet = Techniques::TryGetDescriptorSet(*descriptorSetAccelerator, newVisibility);
+				descriptorSet = Techniques::TryGetDescriptorSet(*descriptorSetAccelerator, newVisibility, pendingFlag);
 		}
 
 		using namespace RenderCore;
