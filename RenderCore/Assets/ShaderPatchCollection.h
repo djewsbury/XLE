@@ -49,7 +49,7 @@ namespace RenderCore { namespace Assets
 	private:
 		std::vector<std::pair<std::string, ShaderSourceParser::InstantiationRequest>> _patches;
 		std::string _preconfiguration;
-		std::string _overrideShaders[3];
+		std::string _overrideShaders[(unsigned)ShaderStage::CommonLimit];
 		uint64_t _hash = ~0ull;
 
 		void SortAndCalculateHash();

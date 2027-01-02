@@ -75,7 +75,7 @@ namespace RenderCore { namespace Techniques
 			unsigned _materialDescriptorSetSlotIndex;
 			std::vector<ShaderSourceParser::SelectorFilteringRules> _filteringRules;
 			std::string _preconfiguration;
-			std::string _overrideShaders[3];
+			std::string _overrideShaders[(unsigned)ShaderStage::CommonLimit];
 
 			friend class ShaderPatchInstantiationUtil;
 		};

@@ -239,6 +239,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		void    	DrawInstances(unsigned vertexCount, unsigned instanceCount, unsigned startVertexLocation=0);
 		void    	DrawIndexedInstances(unsigned indexCount, unsigned instanceCount, unsigned startIndexLocation=0);
 		void        DrawAuto();
+		void        DrawMeshTasks(unsigned groupCountX, unsigned groupCountY = 1, unsigned groupCountZ = 1);
 
 		using GraphicsEncoder::Bind;
 		using GraphicsPipelineBuilder::Bind;
@@ -276,6 +277,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		void        DrawAuto(const GraphicsPipeline& pipeline);
 		void        DrawIndirect(const GraphicsPipeline& pipeline, const IResource& res, unsigned offset=0);
 		void        DrawIndexedIndirect(const GraphicsPipeline& pipeline, const IResource& res, unsigned offset=0);
+		void        DrawMeshTasks(const GraphicsPipeline& pipeline, unsigned groupCountX, unsigned groupCountY = 1, unsigned groupCountZ = 1);
 
 		GraphicsEncoder_Optimized(GraphicsEncoder_Optimized&&);
 		GraphicsEncoder_Optimized& operator=(GraphicsEncoder_Optimized&&);

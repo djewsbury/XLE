@@ -53,13 +53,19 @@ namespace RenderCore { namespace Metal_Vulkan
 						const CompiledShaderByteCode& ds,
 						StreamOutputInitializers so = {});
 
+		static ShaderProgram CreateMeshPipeline(
+			ObjectFactory& factory,
+			std::shared_ptr<ICompiledPipelineLayout> pipelineLayout,
+			const CompiledShaderByteCode& mesh,
+			const CompiledShaderByteCode& pixel);
+
 		ShaderProgram();
         ~ShaderProgram();
 
 		const CompiledShaderByteCode&					GetCompiledCode(ShaderStage stage) const	{ assert(unsigned(stage) < dimof(_compiledCode)); return _compiledCode[(unsigned)stage]; }
 		const VulkanSharedPtr<VkShaderModule>&			GetModule(ShaderStage stage) const			{ assert(unsigned(stage) < dimof(_modules)); return _modules[(unsigned)stage]; }
 		const std::shared_ptr<CompiledPipelineLayout>&	GetPipelineLayout() const					{ return _pipelineLayout; }
-		static const unsigned s_maxShaderStages = 5;
+		static const unsigned s_maxShaderStages = (unsigned)ShaderStage::Null;
 
         bool DynamicLinkingEnabled() const;
 		uint64_t GetInterfaceBindingGUID() const { return _interfaceBindingHash; }

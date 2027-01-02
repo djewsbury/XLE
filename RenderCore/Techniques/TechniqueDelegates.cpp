@@ -244,13 +244,27 @@ namespace RenderCore { namespace Techniques
 	static void ValidatePipeline(const GraphicsPipelineDesc& pipeline, IteratorRange<const uint64_t*> iaAttributes, const RenderCore::Assets::RenderStateSet& stateSet)
 	{
 		#if defined(_DEBUG)
+			if (!std::holds_alternative<std::monostate>(pipeline._shaders[(unsigned)ShaderStage::Mesh])) {
+				assert(std::holds_alternative<std::monostate>(pipeline._shaders[(unsigned)ShaderStage::Vertex]));
+				assert(std::holds_alternative<std::monostate>(pipeline._shaders[(unsigned)ShaderStage::Geometry]));
+				return;		// mesh shaders can't be validated here, and don't recieve data from vertex input attributes
+			}
+
 			// When using a "nopatches" variant for the vertex shader, we must have POSITION or LOCALPOSITION input
 			// If not, we will hit a binding error later
-			auto& vShader = pipeline._shaders[0];
+			auto& vShader = pipeline._shaders[(unsigned)ShaderStage::Vertex];
 			if (vShader.index() == 1 && XlFindStringI(std::get<ShaderCompileResourceName>(vShader)._filename, "nopatches")) {
 				assert(HasPOSITION(iaAttributes));
 			}
 		#endif
+	}
+
+	static void ApplyShaderOverrides(GraphicsPipelineDesc& nascentDesc, const ShaderPatchInstantiationUtil& shaderPatches)
+	{
+		const auto& interf = shaderPatches.GetInterface();
+		for (auto stage:{ShaderStage::Vertex, ShaderStage::Pixel, ShaderStage::Geometry, ShaderStage::Mesh})
+			if (!interf.GetOverrideShader(stage).IsEmpty())
+				nascentDesc._shaders[(unsigned)stage] = MakeShaderCompileResourceName(interf.GetOverrideShader(stage));
 	}
 
 	class TechniqueDelegate_Deferred : public ITechniqueDelegate
@@ -484,24 +498,18 @@ namespace RenderCore { namespace Techniques
 			} else {
 
 				// new style, more flexible approach
+				bool isMeshShader = !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Mesh).IsEmpty();
 				if (!(_flags & TechniqueDelegateForwardFlags::DecalPass)) {
 					if (auto i = LowerBound(_flexibleHelper._entries, "main"_h); i!=_flexibleHelper._entries.end() && i->first == "main"_h)
-						i->second.Configure(*nascentDesc, shaderPatches, iaAttributes);
+						i->second.Configure(*nascentDesc, shaderPatches, iaAttributes, isMeshShader);
 				} else {
 					if (auto i = LowerBound(_flexibleHelper._entries, "decalpass"_h); i!=_flexibleHelper._entries.end() && i->first == "decalpass"_h)
-						i->second.Configure(*nascentDesc, shaderPatches, iaAttributes);
+						i->second.Configure(*nascentDesc, shaderPatches, iaAttributes, isMeshShader);
 				}
 
 			}
 
-			if (shaderPatches && !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Vertex).IsEmpty())
-				nascentDesc->_shaders[(unsigned)ShaderStage::Vertex] = MakeShaderCompileResourceName(shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Vertex));
-
-			if (shaderPatches && !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Geometry).IsEmpty())
-				nascentDesc->_shaders[(unsigned)ShaderStage::Geometry] = MakeShaderCompileResourceName(shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Geometry));
-
-			if (shaderPatches && !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Pixel).IsEmpty())
-				nascentDesc->_shaders[(unsigned)ShaderStage::Pixel] = MakeShaderCompileResourceName(shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Pixel));
+			if (shaderPatches) ApplyShaderOverrides(*nascentDesc, *shaderPatches);
 
 			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			nascentDesc->_depVal = _depVal;
@@ -631,7 +639,7 @@ namespace RenderCore { namespace Techniques
 			if (_techniqueFileHelper._shadowGen || (!shaderPatches || illumType != IllumType::SpriteTechnique)) {
 
 				// SV_SpritePS aren't supported via this path, and generate Vulkan warnings. Let's just suppress them
-				if (shaderPatches->GetInterface().HasPatchType("SV_SpritePS"_h))
+				if (shaderPatches && shaderPatches->GetInterface().HasPatchType("SV_SpritePS"_h))
 					return nullptr;
 
 				if (!HasPOSITION(iaAttributes))
@@ -666,7 +674,7 @@ namespace RenderCore { namespace Techniques
 
 				// new style, more flexible approach
 				if (auto i = LowerBound(_flexibleHelper._entries, "main"_h); i!=_flexibleHelper._entries.end() && i->first == "main"_h)
-					i->second.Configure(*nascentDesc, shaderPatches, iaAttributes);
+					i->second.Configure(*nascentDesc, shaderPatches, iaAttributes, false);
 
 				// important selector -- but since it's read by the SpriteTechnique generated functions, it's not included in the default relevance
 				nascentDesc->_manualSelectorFiltering.EnforceSelectorRelevance("NOEARLYDEPTHSTENCIL", "1");
@@ -869,7 +877,7 @@ namespace RenderCore { namespace Techniques
 
 				// new style, more flexible approach
 				if (auto i = LowerBound(_flexibleHelper._entries, "depthPlus"_h); i!=_flexibleHelper._entries.end() && i->first == "depthPlus"_h)
-					i->second.Configure(*nascentDesc, shaderPatches, iaAttributes);
+					i->second.Configure(*nascentDesc, shaderPatches, iaAttributes, false);
 
 				if (_preDepthType == PreDepthType::DepthMotion || _preDepthType == PreDepthType::DepthMotionNormal || _preDepthType == PreDepthType::DepthMotionNormalRoughness || _preDepthType == PreDepthType::DepthMotionNormalRoughnessAccumulation) {
 					nascentDesc->_manualSelectorFiltering.SetSelector("VSOUT_HAS_PREV_POSITION", 1);
@@ -1044,23 +1052,16 @@ namespace RenderCore { namespace Techniques
 			} else {
 
 				// new style, more flexible approach
-				if (auto i = LowerBound(_flexibleHelper._entries, "main"_h); i!=_flexibleHelper._entries.end() && i->first == "main"_h) {
-					i->second.Configure(*nascentDesc, shaderPatches, iaAttributes);
-				}
+				bool isMeshShader = !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Mesh).IsEmpty();
+				if (auto i = LowerBound(_flexibleHelper._entries, "main"_h); i!=_flexibleHelper._entries.end() && i->first == "main"_h)
+					i->second.Configure(*nascentDesc, shaderPatches, iaAttributes, isMeshShader);
 
 				nascentDesc->_manualSelectorFiltering.SetSelector("UTILITY_SHADER", (unsigned)_utilityType);
 				nascentDesc->_manualSelectorFiltering.EnforceSelectorRelevance("UTILITY_SHADER", "1");
 
 			}
 
-			if (shaderPatches && !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Vertex).IsEmpty())
-				nascentDesc->_shaders[(unsigned)ShaderStage::Vertex] = MakeShaderCompileResourceName(shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Vertex));
-
-			if (shaderPatches && !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Geometry).IsEmpty())
-				nascentDesc->_shaders[(unsigned)ShaderStage::Geometry] = MakeShaderCompileResourceName(shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Geometry));
-
-			if (shaderPatches && !shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Pixel).IsEmpty())
-				nascentDesc->_shaders[(unsigned)ShaderStage::Pixel] = MakeShaderCompileResourceName(shaderPatches->GetInterface().GetOverrideShader(ShaderStage::Pixel));
+			if (shaderPatches) ApplyShaderOverrides(*nascentDesc, *shaderPatches);
 
 			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			return nascentDesc;
@@ -1217,6 +1218,7 @@ namespace RenderCore { namespace Techniques
 			mergedTechEntry.MergeIn(*psTechEntry);
 
 			PrepareShadersFromTechniqueEntry(*nascentDesc, mergedTechEntry, shaderPatches, std::move(vsPatchExpansions), std::move(psPatchExpansions));
+			if (shaderPatches) ApplyShaderOverrides(*nascentDesc, *shaderPatches);
 			ValidatePipeline(*nascentDesc, iaAttributes, stateSet);
 			return nascentDesc;
 		}
@@ -1466,7 +1468,8 @@ namespace RenderCore { namespace Techniques
 	void FlexibleTechniqueHelper::Entry::Configure(
 		Techniques::GraphicsPipelineDesc& nascentDesc,
 		std::shared_ptr<Techniques::ShaderPatchInstantiationUtil> shaderPatches,
-		IteratorRange<const uint64_t*> iaAttributes)
+		IteratorRange<const uint64_t*> iaAttributes,
+		bool isMeshShader)
 	{
 		bool hasSpritePatch = false;
 		std::vector<Techniques::PatchDelegateInput> patchesInterface;
@@ -1483,6 +1486,7 @@ namespace RenderCore { namespace Techniques
 		auto pipeline = hasSpritePatch ? Techniques::BuildSpritePipeline(patchesInterface, iaAttributes) : Techniques::BuildAutoPipeline(patchesInterface, iaAttributes);
 		for (auto& out:pipeline) {
 			if (unsigned(out._stage) >= dimof(nascentDesc._shaders)) continue;
+			if ((out._stage == ShaderStage::Vertex || out._stage == ShaderStage::Geometry) && isMeshShader) continue;		// avoid filling in guff when we're going to use a mesh shader
 			if (!out._resource._patchCollectionExpansions.empty()) {
 
 				// We only need to attach the patch collection if there's an overlap between the patch expansions and what's provided by the shader patches

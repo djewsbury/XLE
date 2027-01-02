@@ -105,9 +105,9 @@ namespace RenderCore { namespace Metal_Vulkan
 					if (r != reflection._resourceTypes.end() && r->first == typeToLookup) {
 						result._resourceType = &r->second;
 					} else {
-						#if defined(_DEBUG)
-							std::cout << "Could not understand type information for input " << result._name << std::endl;
-						#endif
+						// #if defined(_DEBUG)
+						// 	std::cout << "Could not understand type information for input " << result._name << std::endl;
+						// #endif
 					}
 				}
 			}
@@ -443,6 +443,11 @@ namespace RenderCore { namespace Metal_Vulkan
 		}
 
 		return ProgressiveDescriptorSetBuilder::ResourceDims::Unknown;
+	}
+
+	namespace Internal
+	{
+		VkShaderStageFlags_ CombinedGraphicsShaderStageFlags(const DeviceFeatures& deviceFeatures);
 	}
 
 	class BoundUniforms::ConstructionHelper
@@ -887,7 +892,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		static unsigned ShaderStageMaskForPipelineType(PipelineType pipelineType)
 		{
 			if (pipelineType == PipelineType::Graphics)
-				return Internal::AsVkShaderStageFlags(ShaderStage::Vertex)|Internal::AsVkShaderStageFlags(ShaderStage::Pixel);	// note; no Geometry, etc...
+				return Internal::CombinedGraphicsShaderStageFlags(GetObjectFactory().GetXLEFeatures());
 			return Internal::AsVkShaderStageFlags(ShaderStage::Compute);
 		}
 
@@ -1055,6 +1060,7 @@ namespace RenderCore { namespace Metal_Vulkan
 			case ShaderStage::Pixel: return VK_SHADER_STAGE_FRAGMENT_BIT;
 			case ShaderStage::Geometry: return VK_SHADER_STAGE_GEOMETRY_BIT;
 			case ShaderStage::Compute: return VK_SHADER_STAGE_COMPUTE_BIT;
+			case ShaderStage::Mesh: return VK_SHADER_STAGE_MESH_BIT_EXT;
 
 			case ShaderStage::Hull:
 			case ShaderStage::Domain:
@@ -1067,6 +1073,14 @@ namespace RenderCore { namespace Metal_Vulkan
 			default:
 				return 0;
 			}
+		}
+
+		VkShaderStageFlags_ CombinedGraphicsShaderStageFlags(const DeviceFeatures& deviceFeatures)
+		{
+			VkShaderStageFlags_ flags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+			if (deviceFeatures._geometryShaders) flags |= VK_SHADER_STAGE_GEOMETRY_BIT;
+			if (deviceFeatures._meshShaders) flags |= VK_SHADER_STAGE_MESH_BIT_EXT;
+			return flags;
 		}
 	}
 
@@ -1602,7 +1616,7 @@ namespace RenderCore { namespace Metal_Vulkan
 					assert(descSet->GetLayout().GetVkShaderStageMask() & VK_SHADER_STAGE_COMPUTE_BIT);
 				} else {
 					assert(encoder.GetEncoderType() == SharedEncoder::EncoderType::Graphics || encoder.GetEncoderType() == SharedEncoder::EncoderType::ProgressiveGraphics);
-					assert((descSet->GetLayout().GetVkShaderStageMask() & VK_SHADER_STAGE_ALL_GRAPHICS) != 0);
+					assert((descSet->GetLayout().GetVkShaderStageMask() & Internal::CombinedGraphicsShaderStageFlags(context.GetFactory().GetXLEFeatures())) != 0);
 				}
 				assert(!descSet->GetCommandListRestriction() || descSet->GetCommandListRestriction() == context.GetActiveCommandList().GetGUID());
 			#endif
@@ -1636,7 +1650,7 @@ namespace RenderCore { namespace Metal_Vulkan
 						assert(descSet->GetLayout().GetVkShaderStageMask() & VK_SHADER_STAGE_COMPUTE_BIT);
 					} else {
 						assert(encoder.GetEncoderType() == SharedEncoder::EncoderType::Graphics || encoder.GetEncoderType() == SharedEncoder::EncoderType::ProgressiveGraphics);
-						assert((descSet->GetLayout().GetVkShaderStageMask() & VK_SHADER_STAGE_ALL_GRAPHICS) != 0);
+						assert((descSet->GetLayout().GetVkShaderStageMask() & Internal::CombinedGraphicsShaderStageFlags(context.GetFactory().GetXLEFeatures())) != 0);
 					}
 					assert(!descSet->GetCommandListRestriction() || descSet->GetCommandListRestriction() == context.GetActiveCommandList().GetGUID());
 				#endif

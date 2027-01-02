@@ -121,6 +121,20 @@ namespace RenderCore { namespace Techniques
 		};
 	};
 
+	struct DrawableMeshTasks : public Drawable
+	{
+		unsigned _groupCountX = 0, _groupCountY = 0, _groupCountZ = 0;
+		RetainedUniformsStream _uniforms;
+
+		static void ExecuteFn(ParsingContext&, const ExecuteDrawableContext& drawContext, const Drawable& drawable)
+		{
+			auto* customDrawable = (DrawableMeshTasks*)&drawable;
+			if (drawContext.AtLeastOneBoundLooseUniform())
+				ApplyUniforms(drawContext, customDrawable->_uniforms);
+			drawContext.DrawMeshTasks(customDrawable->_groupCountX, customDrawable->_groupCountY, customDrawable->_groupCountZ);
+		};
+	};
+
 	template<typename Chain>
 		struct EncoderStateDrawable
 	{
@@ -773,6 +787,30 @@ namespace RenderCore { namespace Techniques
 		drawable->_deformInstanceIdx = 0;
 		DEBUG_ONLY(drawable->_userGeo = true;)
 		drawable->_matHash = "do-not-combine"_h;
+		if (uniformStreamInterface) {
+			drawable->_looseUniformsInterface = uniformStreamInterface;		// note lifetime must be preserved by the caller
+			drawable->_uniforms = std::move(uniforms);
+		}
+	}
+
+	void QueueDraw(
+		DrawablesPacket& pkt,
+		unsigned groupCountX, unsigned groupCountY, unsigned groupCountZ,
+		PipelineAccelerator& pipeline,
+		DescriptorSetAccelerator& prebuiltDescriptorSet,
+		const UniformsStreamInterface* uniformStreamInterface,
+		RetainedUniformsStream&& uniforms)
+	{
+		assert(groupCountX && groupCountY && groupCountZ);
+		auto* drawable = pkt._drawables.Allocate<DrawableMeshTasks>();
+		drawable->_drawFn = &DrawableMeshTasks::ExecuteFn;
+		drawable->_groupCountX = groupCountX;
+		drawable->_groupCountY = groupCountY;
+		drawable->_groupCountZ = groupCountZ;
+		drawable->_geo = nullptr;
+		drawable->_pipeline = &pipeline;
+		drawable->_descriptorSet = &prebuiltDescriptorSet;
+		drawable->_deformInstanceIdx = 0;
 		if (uniformStreamInterface) {
 			drawable->_looseUniformsInterface = uniformStreamInterface;		// note lifetime must be preserved by the caller
 			drawable->_uniforms = std::move(uniforms);

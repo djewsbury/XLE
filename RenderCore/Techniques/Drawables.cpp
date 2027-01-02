@@ -491,10 +491,17 @@ namespace RenderCore { namespace Techniques
 		auto& realContext = *(Internal::RealExecuteDrawableContext*)this;
 		realContext._encoder->DrawIndirect(*realContext._pipeline, res, offset);
 	}
+
 	void ExecuteDrawableContext::DrawIndexedIndirect(const IResource& res, unsigned offset) const
 	{
 		auto& realContext = *(Internal::RealExecuteDrawableContext*)this;
 		realContext._encoder->DrawIndexedIndirect(*realContext._pipeline, res, offset);
+	}
+
+	void ExecuteDrawableContext::DrawMeshTasks(unsigned groupCountX, unsigned groupCountY, unsigned groupCountZ) const
+	{
+		auto& realContext = *(Internal::RealExecuteDrawableContext*)this;
+		realContext._encoder->DrawMeshTasks(*realContext._pipeline, groupCountX, groupCountY, groupCountZ);
 	}
 
 	void ExecuteDrawableContext::SetViewports(IteratorRange<const ViewportDesc*> viewports, IteratorRange<const Rect2D*> scissorRects) const

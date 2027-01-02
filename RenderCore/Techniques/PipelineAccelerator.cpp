@@ -232,6 +232,7 @@ namespace RenderCore { namespace Techniques
 					result._vsDescription = metalPipeline._debugInfo._vsDescription;
 					result._psDescription = metalPipeline._debugInfo._psDescription;
 					result._gsDescription = metalPipeline._debugInfo._gsDescription;
+					result._msDescription = metalPipeline._debugInfo._msDescription;
 				#endif
 				return result;
 			});

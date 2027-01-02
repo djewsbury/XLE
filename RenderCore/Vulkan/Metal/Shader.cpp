@@ -151,6 +151,47 @@ namespace RenderCore { namespace Metal_Vulkan
 		}
     }
 
+	ShaderProgram ShaderProgram::CreateMeshPipeline(
+		ObjectFactory& factory,
+		std::shared_ptr<ICompiledPipelineLayout> pipelineLayout,
+		const CompiledShaderByteCode& mesh,
+		const CompiledShaderByteCode& pixel)
+	{
+		assert(mesh.GetStage() == ShaderStage::Mesh);
+		if (mesh.GetStage() != ShaderStage::Mesh)
+			Throw(std::runtime_error("Mesh shader pipeline requires compiled mesh shader bytecode (ms_*)"));
+		if (pixel.GetStage() != ShaderStage::Null && pixel.GetStage() != ShaderStage::Pixel)
+			Throw(std::runtime_error("Mesh shader pipeline pixel stage requires compiled pixel shader bytecode (ps_*)"));
+
+		ShaderProgram result;
+		result._pipelineLayout = checked_pointer_cast<CompiledPipelineLayout>(pipelineLayout);
+		result._interfaceBindingHash = DefaultSeed64;
+
+		::Assets::DependencyValidationMarker subDepVals[2];
+		unsigned subDepValCount = 0;
+
+		auto meshByteCode = mesh.GetByteCode();
+		result._modules[(unsigned)ShaderStage::Mesh] = factory.CreateShaderModule(meshByteCode);
+		AssignModuleName(factory, result._modules[(unsigned)ShaderStage::Mesh].get(), mesh.GetIdentifier());
+		result._compiledCode[(unsigned)ShaderStage::Mesh] = mesh;
+		assert(result._modules[(unsigned)ShaderStage::Mesh]);
+		subDepVals[subDepValCount++] = mesh.GetDependencyValidation();
+		result._interfaceBindingHash = Hash64(meshByteCode.begin(), meshByteCode.end(), result._interfaceBindingHash);
+
+		if (pixel.GetStage() != ShaderStage::Null && pixel.GetByteCode().size()) {
+			auto pixelByteCode = pixel.GetByteCode();
+			result._modules[(unsigned)ShaderStage::Pixel] = factory.CreateShaderModule(pixelByteCode);
+			AssignModuleName(factory, result._modules[(unsigned)ShaderStage::Pixel].get(), pixel.GetIdentifier());
+			result._compiledCode[(unsigned)ShaderStage::Pixel] = pixel;
+			assert(result._modules[(unsigned)ShaderStage::Pixel]);
+			subDepVals[subDepValCount++] = pixel.GetDependencyValidation();
+			result._interfaceBindingHash = Hash64(pixelByteCode.begin(), pixelByteCode.end(), result._interfaceBindingHash);
+		}
+
+		result._validationCallback = ::Assets::GetDepValSys().MakeOrReuse({subDepVals, &subDepVals[subDepValCount]});
+		return result;
+	}
+
 	ShaderProgram::ShaderProgram() {}
     ShaderProgram::~ShaderProgram() {}
 
@@ -193,6 +234,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		case ShaderStage::Domain: profileStr[0] = 'd'; break;
 		case ShaderStage::Hull: profileStr[0] = 'h'; break;
 		case ShaderStage::Compute: profileStr[0] = 'c'; break;
+		case ShaderStage::Mesh: profileStr[0] = 'm'; break;
 		default: UNREACHABLE(); break;
 		}
 		if (!XlFindStringI(initializer, profileStr)) {

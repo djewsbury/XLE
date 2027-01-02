@@ -51,6 +51,10 @@ namespace RenderCore
 		case 'c':
 			additionalDefines[additionalDefineCount++] = "CS=1";
 			break;
+		case 'M':
+		case 'm':
+			additionalDefines[additionalDefineCount++] = "MS=1";
+			break;
 		default:
 			break;
 		}

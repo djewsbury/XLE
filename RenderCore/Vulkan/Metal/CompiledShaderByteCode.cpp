@@ -203,6 +203,7 @@ namespace RenderCore { namespace Metal_Vulkan
         case 'h': assert(0); return EShLangTessEvaluation;
         case 'd': assert(0); return EShLangTessControl;
         case 'c': return EShLangCompute;
+        case 'm': return EShLangMesh;
         }
 	}
 
@@ -692,6 +693,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		IteratorRange<const ILowLevelCompiler::SourceLineMarker*> sourceLineMarkers) const
 	{
 #if defined(HAS_SPIRV_HEADERS)
+		assert(tolower(shaderModel[0]) != 'm');
 		// So, this is a complex process for converting from HLSL source code into SPIR-V.
 		// In time, hopefully there will be better solutions for this problem.
 		// But, let's go HLSL -> HLSL bytecode -> GLSL -> SPIR-V

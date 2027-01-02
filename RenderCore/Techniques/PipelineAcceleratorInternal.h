@@ -70,7 +70,7 @@ namespace RenderCore { namespace Techniques
 		const ::Assets::DependencyValidation& GetDependencyValidation() const { return _depVal; }
 
 		#if defined(_DEBUG)
-			std::string _vsDescription, _psDescription, _gsDescription;
+			std::string _vsDescription, _psDescription, _gsDescription, _msDescription;
 		#endif
 	};
 

@@ -267,6 +267,9 @@ namespace RenderCore { namespace Metal_Vulkan
 		static BarrierResourceUsage ComputeShaderRead();
 		static BarrierResourceUsage ComputeShaderWrite();
 		static BarrierResourceUsage ComputeShaderReadAndWrite();
+		static BarrierResourceUsage MeshShaderRead();
+		static BarrierResourceUsage MeshShaderWrite();
+		static BarrierResourceUsage MeshShaderReadAndWrite();
 		static BarrierResourceUsage NoState();
 		static BarrierResourceUsage Preinitialized();
 

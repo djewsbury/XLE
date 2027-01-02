@@ -208,7 +208,7 @@ functionAttributeType
 	: 'numthreads'			// compute shaders
 	| 'maxvertexcount'		// geometry shaders
 	| 'earlydepthstencil'	// pixel shaders
-	| 'domain' | 'partitioning' | 'outputtopology' | 'patchconstantfunc' | 'outputcontrolpoints' | 'maxtessfactor' // hull & domain shaders
+	| 'domain' | 'partitioning' | 'outputtopology' | 'patchconstantfunc' | 'outputcontrolpoints' | 'maxtessfactor' // mesh, hull & domain shaders
 	;
 	
 identifierOrLiteral : literal|StringLiteral|ident;
@@ -302,10 +302,11 @@ direction
 	
 // geometryPrimitiveType is only required for geometry shaders. So there may be
 // parsing confusion if there are any structs with a conflicting name (eg: point)
+// HLSL spec for mesh shader support: https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html
 geometryPrimitiveType
-	:	'point' | 'line' | 'triangle' | 'lineadj' | 'triangleadj'
+	:	'point' | 'line' | 'triangle' | 'lineadj' | 'triangleadj' | 'vertices' | 'indices' | 'primitives' | 'payload'
 	;
-	
+
 literal : DecimalLiteral | FloatingPointLiteral | HexLiteral;
 
 //---------------------------------------------------------------------------------

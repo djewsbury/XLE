@@ -210,6 +210,14 @@ namespace RenderCore { namespace Techniques
 		RetainedUniformsStream&& uniforms = {},
 		Topology topology = Topology::TriangleList);
 
+	void QueueDraw(
+		DrawablesPacket& pkt,
+		unsigned groupCountX, unsigned groupCountY, unsigned groupCountZ,
+		PipelineAccelerator& pipelineAccelerator,
+		DescriptorSetAccelerator& prebuiltDescriptorSet,
+		const UniformsStreamInterface* uniformStreamInterface = nullptr,
+		RetainedUniformsStream&& uniforms = {});
+
 	void QueueDrawMany(
 		DrawablesPacket& pkt,
 		size_t vertexCount, DrawableGeo& customGeo,

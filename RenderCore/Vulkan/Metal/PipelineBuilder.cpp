@@ -137,13 +137,23 @@ namespace RenderCore { namespace Metal_Vulkan
 		std::string vsEntryPoint = _shaderProgram->GetCompiledCode(ShaderStage::Vertex).GetEntryPoint().AsString();
 		std::string gsEntryPoint = _shaderProgram->GetCompiledCode(ShaderStage::Geometry).GetEntryPoint().AsString();
 		std::string psEntryPoint = _shaderProgram->GetCompiledCode(ShaderStage::Pixel).GetEntryPoint().AsString();
+		std::string msEntryPoint;
 		const auto& vs = _shaderProgram->GetModule(ShaderStage::Vertex);
 		const auto& gs = _shaderProgram->GetModule(ShaderStage::Geometry);
 		const auto& ps = _shaderProgram->GetModule(ShaderStage::Pixel);
-		if (gs && !factory.GetXLEFeatures()._geometryShaders)
-			Throw(std::runtime_error("Attempting to create a pipeline with a geometry shader, but the geometry shaders feature is not enabled in DeviceFeatures"));
-		if (vs) shaderStages[shaderStageCount++] = BuildShaderStage(vs.get(), VK_SHADER_STAGE_VERTEX_BIT, vsEntryPoint);
-		if (gs) shaderStages[shaderStageCount++] = BuildShaderStage(gs.get(), VK_SHADER_STAGE_GEOMETRY_BIT, gsEntryPoint);
+		const auto& ms = _shaderProgram->GetModule(ShaderStage::Mesh);
+		if (ms) {
+			if (!factory.GetXLEFeatures()._meshShaders)
+				Throw(std::runtime_error("Attempting to create a mesh shader pipeline, but the mesh shaders feature is not enabled in DeviceFeatures"));
+			assert(!vs && !gs);
+			msEntryPoint = _shaderProgram->GetCompiledCode(ShaderStage::Mesh).GetEntryPoint().AsString();
+			shaderStages[shaderStageCount++] = BuildShaderStage(ms.get(), VK_SHADER_STAGE_MESH_BIT_EXT, msEntryPoint);
+		} else {
+			if (gs && !factory.GetXLEFeatures()._geometryShaders)
+				Throw(std::runtime_error("Attempting to create a pipeline with a geometry shader, but the geometry shaders feature is not enabled in DeviceFeatures"));
+			if (vs) shaderStages[shaderStageCount++] = BuildShaderStage(vs.get(), VK_SHADER_STAGE_VERTEX_BIT, vsEntryPoint);
+			if (gs) shaderStages[shaderStageCount++] = BuildShaderStage(gs.get(), VK_SHADER_STAGE_GEOMETRY_BIT, gsEntryPoint);
+		}
 		if (ps) shaderStages[shaderStageCount++] = BuildShaderStage(ps.get(), VK_SHADER_STAGE_FRAGMENT_BIT, psEntryPoint);
 		assert(shaderStageCount != 0);
 
@@ -189,16 +199,16 @@ namespace RenderCore { namespace Metal_Vulkan
 		vp.pScissors = nullptr;
 		vp.pViewports = nullptr;
 
-		VkPipelineMultisampleStateCreateInfo ms = {};
-		ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-		ms.pNext = nullptr;
-		ms.flags = 0;
-		ms.pSampleMask = nullptr;
-		ms.rasterizationSamples = (VkSampleCountFlagBits)AsSampleCountFlagBits(samples);
-		ms.sampleShadingEnable = VK_FALSE;
-		ms.alphaToCoverageEnable = VK_FALSE;
-		ms.alphaToOneEnable = VK_FALSE;
-		ms.minSampleShading = 0.0f;
+		VkPipelineMultisampleStateCreateInfo mss = {};
+		mss.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+		mss.pNext = nullptr;
+		mss.flags = 0;
+		mss.pSampleMask = nullptr;
+		mss.rasterizationSamples = (VkSampleCountFlagBits)AsSampleCountFlagBits(samples);
+		mss.sampleShadingEnable = VK_FALSE;
+		mss.alphaToCoverageEnable = VK_FALSE;
+		mss.alphaToOneEnable = VK_FALSE;
+		mss.minSampleShading = 0.0f;
 
 		_rasterizerState.MakeCompatible(factory);		// gracefully remove any features we can't support
 
@@ -209,12 +219,12 @@ namespace RenderCore { namespace Metal_Vulkan
 		pipeline.basePipelineHandle = VK_NULL_HANDLE;
 		pipeline.basePipelineIndex = 0;
 		pipeline.flags = 0; // VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT;
-		pipeline.pVertexInputState = &vi;
-		pipeline.pInputAssemblyState = &ia;
+		pipeline.pVertexInputState = ms ? nullptr : &vi;
+		pipeline.pInputAssemblyState = ms ? nullptr : &ia;
 		pipeline.pRasterizationState = &_rasterizerState;
 		pipeline.pColorBlendState = &_blendState;
 		pipeline.pTessellationState = nullptr;
-		pipeline.pMultisampleState = &ms;
+		pipeline.pMultisampleState = &mss;
 		pipeline.pDynamicState = &dynamicState;
 		pipeline.pViewportState = &vp;
 		pipeline.pDepthStencilState = &_depthStencilState;
@@ -238,6 +248,8 @@ namespace RenderCore { namespace Metal_Vulkan
 			if (!ps.GetByteCode().empty()) ValidateShaderToPipelineLayout(ps, *_shaderProgram->GetPipelineLayout());
 			auto& gs = _shaderProgram->GetCompiledCode(ShaderStage::Geometry);
 			if (!gs.GetByteCode().empty()) ValidateShaderToPipelineLayout(gs, *_shaderProgram->GetPipelineLayout());
+			auto& ms = _shaderProgram->GetCompiledCode(ShaderStage::Mesh);
+			if (!ms.GetByteCode().empty()) ValidateShaderToPipelineLayout(ms, *_shaderProgram->GetPipelineLayout());
 			RETHROW;
 		} CATCH_END
 	}

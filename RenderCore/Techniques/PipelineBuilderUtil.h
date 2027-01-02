@@ -12,6 +12,7 @@
 #include "../Metal/InputLayout.h"
 #include "../Metal/ObjectFactory.h"
 #include "../Metal/DeviceContext.h"
+#include "../ResourceUtils.h"
 #include "../../ShaderParser/AutomaticSelectorFiltering.h"
 #include "../../Assets/Continuation.h"
 #include "../../Assets/Assets.h"
@@ -24,7 +25,7 @@ namespace RenderCore { namespace Techniques { namespace Internal
 	class GraphicsPipelineDescWithFilteringRules
 	{
 	public:
-		std::shared_ptr<ShaderSourceParser::SelectorFilteringRules> _automaticFiltering[3];
+		std::shared_ptr<ShaderSourceParser::SelectorFilteringRules> _automaticFiltering[(unsigned)ShaderStage::CommonLimit];
 		std::shared_ptr<ShaderSourceParser::SelectorPreconfiguration> _preconfiguration;
 		std::shared_ptr<GraphicsPipelineDesc> _pipelineDesc;
 
@@ -63,6 +64,7 @@ namespace RenderCore { namespace Techniques { namespace Internal
 
 		static void SetFilteringForStage(GraphicsPipelineDescWithFilteringRules& rules, unsigned shaderStage, std::shared_ptr<ShaderSourceParser::SelectorFilteringRules> filtering)
 		{
+			assert(shaderStage < dimof(rules._automaticFiltering));
 			assert(!rules._automaticFiltering[shaderStage]);
 			rules._automaticFiltering[shaderStage] = std::move(filtering);
 		}
@@ -74,13 +76,13 @@ namespace RenderCore { namespace Techniques { namespace Internal
 			TRY {
 				struct PipelineFilteringHelper
 				{
-					std::shared_future<std::shared_ptr<ShaderSourceParser::SelectorFilteringRules>> _filteringFuture[3];
+					std::shared_future<std::shared_ptr<ShaderSourceParser::SelectorFilteringRules>> _filteringFuture[(unsigned)ShaderStage::CommonLimit];
 					std::shared_future<std::shared_ptr<ShaderSourceParser::SelectorPreconfiguration>> _preconfiguration;
 					unsigned _iterator = 0;
 				};
 				auto helper = std::make_shared<PipelineFilteringHelper>();
 
-				for (unsigned c=0; c<3; ++c)
+				for (unsigned c=0; c<dimof(PipelineFilteringHelper::_filteringFuture); ++c)
 					helper->_filteringFuture[c] = BuildFutureFiltering(pipelineDesc->_shaders[c]);
 
 				if (!pipelineDesc->_techniquePreconfigurationFile.empty() || !pipelineDesc->_materialPreconfigurationFile.empty())
@@ -241,6 +243,7 @@ namespace RenderCore { namespace Techniques { namespace Internal
 			case ShaderStage::Domain: result._shaderModel = s_SMDS; break;
 			case ShaderStage::Hull: result._shaderModel = s_SMHS; break;
 			case ShaderStage::Compute: result._shaderModel = s_SMCS; break;
+			case ShaderStage::Mesh: result._shaderModel = s_SMMS; break;
 			default: UNREACHABLE(); break;
 		}
 	}
@@ -250,6 +253,9 @@ namespace RenderCore { namespace Techniques { namespace Internal
 		const std::string& definesTable,
 		StreamOutputInitializers so)
 	{
+		if (std::holds_alternative<std::monostate>(variant))
+			return {};
+
 		auto adjustedDefinesTable = definesTable;
 		if (stage == ShaderStage::Geometry && !so._outputElements.empty()) {
 			if (!definesTable.empty()) adjustedDefinesTable += ";";
@@ -311,17 +317,19 @@ namespace RenderCore { namespace Techniques { namespace Internal
 		builder.Bind(params._pipelineDesc->_depthStencil);
 		builder.Bind(params._pipelineDesc->_rasterization);
 
-		if (!params._ia._inputAssembly.empty()) {
-			Metal::BoundInputLayout boundIA(MakeIteratorRange(params._ia._inputAssembly), shader);
-			if (expect_evaluation(!boundIA.AllAttributesBound(), false))
-				ThrowUnboundAttributesExceptions(shader, boundIA);
-			builder.Bind(boundIA, params._topology);
-		} else {
-			Metal::BoundInputLayout::SlotBinding slotBinding { MakeIteratorRange(params._ia._miniInputAssembly), 0 };
-			Metal::BoundInputLayout boundIA(MakeIteratorRange(&slotBinding, &slotBinding+1), shader);
-			if (expect_evaluation(!boundIA.AllAttributesBound(), false))
-				ThrowUnboundAttributesExceptions(shader, boundIA);
-			builder.Bind(boundIA, params._topology);
+		if (!shader.GetModule(ShaderStage::Mesh)) {
+			if (!params._ia._inputAssembly.empty()) {
+				Metal::BoundInputLayout boundIA(MakeIteratorRange(params._ia._inputAssembly), shader);
+				if (expect_evaluation(!boundIA.AllAttributesBound(), false))
+					ThrowUnboundAttributesExceptions(shader, boundIA);
+				builder.Bind(boundIA, params._topology);
+			} else {
+				Metal::BoundInputLayout::SlotBinding slotBinding { MakeIteratorRange(params._ia._miniInputAssembly), 0 };
+				Metal::BoundInputLayout boundIA(MakeIteratorRange(&slotBinding, &slotBinding+1), shader);
+				if (expect_evaluation(!boundIA.AllAttributesBound(), false))
+					ThrowUnboundAttributesExceptions(shader, boundIA);
+				builder.Bind(boundIA, params._topology);
+			}
 		}
 
 		builder.SetRenderPassConfiguration(params._fbDesc, params._subpassIdx);
@@ -339,10 +347,45 @@ namespace RenderCore { namespace Techniques { namespace Internal
 	static void MakeGraphicsPipelineFuture0(
 		std::promise<GraphicsPipelineAndLayout>&& promise,
 		const std::shared_ptr<IDevice>& device,
-		std::shared_future<CompiledShaderByteCode> byteCodeFuture[3],
+		std::shared_future<CompiledShaderByteCode> byteCodeFuture[(unsigned)ShaderStage::CommonLimit],
 		PipelineLayoutOptions&& pipelineLayout,
 		GraphicsPipelineRetainedConstructionParams&& params)
 	{
+		if (byteCodeFuture[(unsigned)ShaderStage::Mesh].valid()) {
+			if (!device->GetDeviceFeatures()._meshShaders)
+				Throw(std::runtime_error("Attempting to create a mesh shader pipeline, but the mesh shaders feature is not enabled in DeviceFeatures"));
+			assert(!byteCodeFuture[(unsigned)ShaderStage::Vertex].valid() && !byteCodeFuture[(unsigned)ShaderStage::Geometry].valid());
+			if (byteCodeFuture[(unsigned)ShaderStage::Pixel].valid()) {
+				::Assets::WhenAll(std::move(byteCodeFuture[(unsigned)ShaderStage::Mesh]), std::move(byteCodeFuture[(unsigned)ShaderStage::Pixel])).CheckImmediately().ThenConstructToPromise(
+					std::move(promise),
+					[pipelineLayout=std::move(pipelineLayout), weakDevice=std::weak_ptr<IDevice>{device}, params=std::move(params)](
+						const CompiledShaderByteCode& msCode,
+						const CompiledShaderByteCode& psCode) mutable {
+						auto d = weakDevice.lock();
+						if (!d) Throw(std::runtime_error("Device shutdown before completion"));
+
+						auto pipelineLayoutActual = MakeCompiledPipelineLayout(*d, std::move(pipelineLayout), msCode, psCode);
+						auto shaderProgram = Metal::ShaderProgram::CreateMeshPipeline(
+							Metal::GetObjectFactory(), pipelineLayoutActual, msCode, psCode);
+						return MakeGraphicsPipelineAndLayout(shaderProgram, params);
+					});
+			} else {
+				::Assets::WhenAll(std::move(byteCodeFuture[(unsigned)ShaderStage::Mesh])).CheckImmediately().ThenConstructToPromise(
+					std::move(promise),
+					[pipelineLayout=std::move(pipelineLayout), weakDevice=std::weak_ptr<IDevice>{device}, params=std::move(params)](
+						const CompiledShaderByteCode& msCode) mutable {
+						auto d = weakDevice.lock();
+						if (!d) Throw(std::runtime_error("Device shutdown before completion"));
+
+						auto pipelineLayoutActual = MakeCompiledPipelineLayout(*d, std::move(pipelineLayout), msCode);
+						auto shaderProgram = Metal::ShaderProgram::CreateMeshPipeline(
+							Metal::GetObjectFactory(), pipelineLayoutActual, msCode, CompiledShaderByteCode{});
+						return MakeGraphicsPipelineAndLayout(shaderProgram, params);
+					});
+			}
+			return;
+		}
+
 		if (!byteCodeFuture[(unsigned)ShaderStage::Vertex].valid())
 			Throw(std::runtime_error("Missing vertex shader stage while building shader program"));
 
@@ -418,12 +461,13 @@ namespace RenderCore { namespace Techniques { namespace Internal
 		StringSection<> pipelineLayoutInitializer,
 		const CompiledShaderByteCode* vsByteCode,
 		const CompiledShaderByteCode* psByteCode=nullptr,
-		const CompiledShaderByteCode* gsByteCode=nullptr)
+		const CompiledShaderByteCode* gsByteCode=nullptr,
+		const CompiledShaderByteCode* meshByteCode=nullptr)
 	{
 		std::shared_ptr<ICompiledPipelineLayout> finalPipelineLayout;
 		if (predefinedPipelineLayout.HasAutoDescriptorSets()) {
-			PipelineLayoutInitializer layoutInits[3];
-			const PipelineLayoutInitializer* layoutPtrs[3];
+			PipelineLayoutInitializer layoutInits[4];
+			const PipelineLayoutInitializer* layoutPtrs[4];
 			unsigned layoutInitCount = 0;
 			StringMeld<256> meld;
 			meld << pipelineLayoutInitializer;
@@ -445,6 +489,12 @@ namespace RenderCore { namespace Techniques { namespace Internal
 				++layoutInitCount;
 				meld << "[" << gsByteCode->GetIdentifier() << "]";
 			}
+			if (meshByteCode) {
+				layoutInits[layoutInitCount] = Metal::BuildPipelineLayoutInitializer(*meshByteCode);
+				layoutPtrs[layoutInitCount] = &layoutInits[layoutInitCount];
+				++layoutInitCount;
+				meld << "[" << meshByteCode->GetIdentifier() << "]";
+			}
 			auto initializer = predefinedPipelineLayout.MakePipelineLayoutInitializerWithAutoMatching(
 				MakeIteratorRange(layoutPtrs, &layoutPtrs[layoutInitCount]), GetDefaultShaderLanguage(), samplerPool);
 			return MakeCompiledPipelineLayout(device, pipelineLayoutPool, initializer, meld.AsStringSection());
@@ -459,11 +509,46 @@ namespace RenderCore { namespace Techniques { namespace Internal
 		const std::shared_ptr<IDevice>& device,
 		const std::shared_ptr<PipelineLayoutPool>& pipelineLayoutPool,
 		const std::shared_ptr<SamplerPool>& samplerPool,
-		std::shared_future<CompiledShaderByteCode> byteCodeFuture[3],
+		std::shared_future<CompiledShaderByteCode> byteCodeFuture[(unsigned)ShaderStage::CommonLimit],
 		std::shared_ptr<RenderCore::Assets::PredefinedPipelineLayout>&& pipelineLayout,
 		std::string&& pipelineLayoutInitializer,
 		const GraphicsPipelineRetainedConstructionParams& params)
 	{
+		if (byteCodeFuture[(unsigned)ShaderStage::Mesh].valid()) {
+			if (!device->GetDeviceFeatures()._meshShaders)
+				Throw(std::runtime_error("Attempting to create a mesh shader pipeline, but the mesh shaders feature is not enabled in DeviceFeatures"));
+			assert(!byteCodeFuture[(unsigned)ShaderStage::Vertex].valid() && !byteCodeFuture[(unsigned)ShaderStage::Geometry].valid());
+			if (byteCodeFuture[(unsigned)ShaderStage::Pixel].valid()) {
+				::Assets::WhenAll(std::move(byteCodeFuture[(unsigned)ShaderStage::Mesh]), std::move(byteCodeFuture[(unsigned)ShaderStage::Pixel])).CheckImmediately().ThenConstructToPromise(
+					std::move(promise),
+					[pipelineLayout=std::move(pipelineLayout), weakDevice=std::weak_ptr<IDevice>{device}, pipelineLayoutPool, samplerPool, params=std::move(params), pipelineLayoutInitializer=std::move(pipelineLayoutInitializer)](
+						const CompiledShaderByteCode& msCode,
+						const CompiledShaderByteCode& psCode) mutable {
+						auto d = weakDevice.lock();
+						if (!d) Throw(std::runtime_error("Device shutdown before completion"));
+
+						auto pipelineLayoutActual = MakeCompatibleCompiledPipelineLayout(*d, pipelineLayoutPool.get(), samplerPool.get(), *pipelineLayout, pipelineLayoutInitializer, nullptr, &psCode, nullptr, &msCode);
+						auto shaderProgram = Metal::ShaderProgram::CreateMeshPipeline(
+							Metal::GetObjectFactory(), pipelineLayoutActual, msCode, psCode);
+						return MakeGraphicsPipelineAndLayout(shaderProgram, params);
+					});
+			} else {
+				::Assets::WhenAll(std::move(byteCodeFuture[(unsigned)ShaderStage::Mesh])).CheckImmediately().ThenConstructToPromise(
+					std::move(promise),
+					[pipelineLayout=std::move(pipelineLayout), weakDevice=std::weak_ptr<IDevice>{device}, pipelineLayoutPool, samplerPool, params=std::move(params), pipelineLayoutInitializer=std::move(pipelineLayoutInitializer)](
+						const CompiledShaderByteCode& msCode) mutable {
+						auto d = weakDevice.lock();
+						if (!d) Throw(std::runtime_error("Device shutdown before completion"));
+
+						auto pipelineLayoutActual = MakeCompatibleCompiledPipelineLayout(*d, pipelineLayoutPool.get(), samplerPool.get(), *pipelineLayout, pipelineLayoutInitializer, nullptr, nullptr, nullptr, &msCode);
+						auto shaderProgram = Metal::ShaderProgram::CreateMeshPipeline(
+							Metal::GetObjectFactory(), pipelineLayoutActual, msCode, CompiledShaderByteCode{});
+						return MakeGraphicsPipelineAndLayout(shaderProgram, params);
+					});
+			}
+			return;
+		}
+
 		if (!byteCodeFuture[(unsigned)ShaderStage::Vertex].valid())
 			Throw(std::runtime_error("Missing vertex shader stage while building shader program"));
 
@@ -596,7 +681,8 @@ namespace RenderCore { namespace Techniques { namespace Internal
 		if (std::holds_alternative<ShaderCompileResourceName>(variantShader)) {
 			auto& name = std::get<ShaderCompileResourceName>(variantShader);
 
-			const char* stageName[] = { "vs", "ps", "gs" };
+			const char* stageName[] = { "vs", "ps", "gs", "cs", "ms", "hs", "ds" };
+			static_assert(dimof(stageName) == (unsigned)ShaderStage::Null);
 			if (!first) str << ", "; first = false;
 			str << stageName[(unsigned)stage] << ": ";
 			CompressFilename(str, name._filename);
@@ -658,6 +744,12 @@ namespace RenderCore { namespace Techniques { namespace Internal
 			// we don't want to use use them, because they may be more aggressively filtered in the secondary products
 			// (particularly for the filtered selectors)
 			auto* pipelineDesc = pipelineDescWithFiltering->_pipelineDesc.get();
+			if (!std::holds_alternative<std::monostate>(pipelineDesc->_shaders[(unsigned)ShaderStage::Mesh])) {
+				if (!_device->GetDeviceFeatures()._meshShaders)
+					Throw(std::runtime_error("Attempting to create a mesh shader pipeline, but the mesh shaders feature is not enabled in DeviceFeatures"));
+				assert(std::holds_alternative<std::monostate>(pipelineDesc->_shaders[(unsigned)ShaderStage::Vertex]));
+				assert(std::holds_alternative<std::monostate>(pipelineDesc->_shaders[(unsigned)ShaderStage::Geometry]));
+			}
 			hash = pipelineDesc->CalculateHashNoSelectors(hash);
 
 			auto completedi = LowerBound(_completedGraphicsPipelines, hash);
@@ -711,8 +803,8 @@ namespace RenderCore { namespace Techniques { namespace Internal
 			StreamOutputInitializers so;
 			so._outputElements = MakeIteratorRange(pipelineDesc->_soElements);
 			so._outputBufferStrides = MakeIteratorRange(pipelineDesc->_soBufferStrides);
-			std::shared_future<CompiledShaderByteCode> byteCodeFutures[3];
-			for (unsigned c=0; c<3; ++c)
+			std::shared_future<CompiledShaderByteCode> byteCodeFutures[dimof(pipelineDesc->_shaders)];
+			for (unsigned c=0; c<dimof(byteCodeFutures); ++c)
 				byteCodeFutures[c] = Internal::MakeByteCodeFuture((ShaderStage)c, pipelineDesc->_shaders[c], filteredSelectors[c]._selectors, so);
 
 			GraphicsPipelineRetainedConstructionParams constructionParams;
@@ -727,6 +819,7 @@ namespace RenderCore { namespace Techniques { namespace Internal
 				constructionParams._debugInfo._vsDescription = Internal::MakeShaderDescription(ShaderStage::Vertex, *pipelineDesc, filteredSelectors[(unsigned)ShaderStage::Vertex]);
 				constructionParams._debugInfo._psDescription = Internal::MakeShaderDescription(ShaderStage::Pixel, *pipelineDesc, filteredSelectors[(unsigned)ShaderStage::Pixel]);
 				constructionParams._debugInfo._gsDescription = Internal::MakeShaderDescription(ShaderStage::Geometry, *pipelineDesc, filteredSelectors[(unsigned)ShaderStage::Geometry]);
+				constructionParams._debugInfo._msDescription = Internal::MakeShaderDescription(ShaderStage::Mesh, *pipelineDesc, filteredSelectors[(unsigned)ShaderStage::Mesh]);
 			#endif
 
 			std::promise<GraphicsPipelineAndLayout> promise;

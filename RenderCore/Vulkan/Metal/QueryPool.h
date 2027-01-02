@@ -93,7 +93,7 @@ namespace RenderCore { namespace Metal_Vulkan
 
 		struct QueryResult_ShaderInvocations
 		{
-			unsigned _invocations[(unsigned)ShaderStage::Max];
+			unsigned _invocations[(unsigned)ShaderStage::Null];
 		};
 
 		using QueryId = unsigned;

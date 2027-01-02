@@ -2279,7 +2279,8 @@ namespace RenderCore { namespace Metal_Vulkan
 
 			case BindFlag::PresentationSrc:
 				_accessFlags |= VK_ACCESS_MEMORY_READ_BIT;		// see https://github.com/KhronosGroup/Vulkan-Tools/blob/master/cube/cube.c
-				_pipelineStageFlags |= VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT;
+				// note that VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT does not include mesh/task stages
+				_pipelineStageFlags |= VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
 				break;
 
 			default:
@@ -2303,10 +2304,10 @@ namespace RenderCore { namespace Metal_Vulkan
 		case ShaderStage::Pixel: return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 		case ShaderStage::Geometry: return VK_PIPELINE_STAGE_GEOMETRY_SHADER_BIT;
 		case ShaderStage::Compute: return VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+		case ShaderStage::Mesh: return VK_PIPELINE_STAGE_MESH_SHADER_BIT_EXT;
 		case ShaderStage::Hull:
 		case ShaderStage::Domain:
 		case ShaderStage::Null:
-		case ShaderStage::Max:
 		default:
 			UNREACHABLE();	// bad shader stage
 			return 0;
@@ -2430,6 +2431,33 @@ namespace RenderCore { namespace Metal_Vulkan
 		BarrierResourceUsage result;
 		result._accessFlags =  VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
 		result._pipelineStageFlags = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+		result._imageLayout = (VkImageLayout)0;
+		return result;
+	}
+
+	BarrierResourceUsage BarrierResourceUsage::MeshShaderRead()
+	{
+		BarrierResourceUsage result;
+		result._accessFlags =  VK_ACCESS_SHADER_READ_BIT;
+		result._pipelineStageFlags = VK_PIPELINE_STAGE_MESH_SHADER_BIT_EXT;
+		result._imageLayout = (VkImageLayout)0;
+		return result;
+	}
+
+	BarrierResourceUsage BarrierResourceUsage::MeshShaderWrite()
+	{
+		BarrierResourceUsage result;
+		result._accessFlags =  VK_ACCESS_SHADER_WRITE_BIT;
+		result._pipelineStageFlags = VK_PIPELINE_STAGE_MESH_SHADER_BIT_EXT;
+		result._imageLayout = (VkImageLayout)0;
+		return result;
+	}
+
+	BarrierResourceUsage BarrierResourceUsage::MeshShaderReadAndWrite()
+	{
+		BarrierResourceUsage result;
+		result._accessFlags =  VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+		result._pipelineStageFlags = VK_PIPELINE_STAGE_MESH_SHADER_BIT_EXT;
 		result._imageLayout = (VkImageLayout)0;
 		return result;
 	}

@@ -42,7 +42,7 @@ namespace RenderCore
     };
 
     ShaderCompileResourceName MakeShaderCompileResourceName(StringSection<>);
-    extern std::string s_SMVS, s_SMGS, s_SMPS, s_SMDS, s_SMHS, s_SMCS;
+    extern std::string s_SMVS, s_SMGS, s_SMPS, s_SMDS, s_SMHS, s_SMCS, s_SMMS;
 
 	class ILowLevelCompiler
     {

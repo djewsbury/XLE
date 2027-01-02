@@ -1016,8 +1016,8 @@ namespace RenderCore
 		case ShaderStage::Hull: return "Hull";
 		case ShaderStage::Domain: return "Domain";
 		case ShaderStage::Compute: return "Compute";
+		case ShaderStage::Mesh: return "Mesh";
 		case ShaderStage::Null: return "Null";
-		case ShaderStage::Max: return "Max";
 		default: return "<<unknown>>";
 		}
 	}

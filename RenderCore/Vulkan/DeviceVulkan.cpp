@@ -1358,7 +1358,8 @@ namespace RenderCore { namespace ImplVulkan
 		VkPhysicalDeviceMeshShaderFeaturesEXT meshShaderFeatures = {};
 		if (xleFeatures._meshShaders) {
 			meshShaderFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT;
-			meshShaderFeatures.taskShader = meshShaderFeatures.meshShader = true;
+			meshShaderFeatures.meshShader = true;
+			meshShaderFeatures.taskShader = false;
 			appender->pNext = (VkBaseInStructure*)&meshShaderFeatures;
 			appender = (VkBaseInStructure*)&meshShaderFeatures;
 		}
@@ -1471,6 +1472,8 @@ namespace RenderCore { namespace ImplVulkan
 			deviceExtensions[deviceExtensionCount++] = VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME;
 		if (xleFeatures._streamOutput)
 			deviceExtensions[deviceExtensionCount++] = VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME;
+		if (xleFeatures._meshShaders)
+			deviceExtensions[deviceExtensionCount++] = VK_EXT_MESH_SHADER_EXTENSION_NAME;
 		if (xleFeatures._textureCompressionASTC_HDR)
 			deviceExtensions[deviceExtensionCount++] = VK_EXT_TEXTURE_COMPRESSION_ASTC_HDR_EXTENSION_NAME;
 
@@ -1750,7 +1753,7 @@ namespace RenderCore { namespace ImplVulkan
 		// ShaderStages supported
 		result._geometryShaders = features.features.geometryShader;
 		if (hasMeshShaderExt)
-			result._meshShaders = VkPhysicalDeviceMeshShaderFeaturesEXT_inst.meshShader && VkPhysicalDeviceMeshShaderFeaturesEXT_inst.taskShader;
+			result._meshShaders = VkPhysicalDeviceMeshShaderFeaturesEXT_inst.meshShader;
 
 		// General rendering features
 		result._viewInstancingRenderPasses = hasShaderViewportIndex && VkPhysicalDeviceVulkan11Features_inst.multiview;
@@ -2503,6 +2506,10 @@ namespace RenderCore { namespace ImplVulkan
 		using DescriptorSetBinding = Metal_Vulkan::CompiledPipelineLayout::DescriptorSetBinding;
 		using PushConstantsBinding = Metal_Vulkan::CompiledPipelineLayout::PushConstantsBinding;
 
+		unsigned graphicsStageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+		if (GetObjectFactory().GetXLEFeatures()._geometryShaders) graphicsStageFlags |= VK_SHADER_STAGE_GEOMETRY_BIT;
+		if (GetObjectFactory().GetXLEFeatures()._meshShaders) graphicsStageFlags |= VK_SHADER_STAGE_MESH_BIT_EXT;
+
 		std::vector<DescriptorSetBinding> descSetBindings;
 		descSetBindings.resize(desc.GetDescriptorSets().size());
 		for (unsigned c=0; c<desc.GetDescriptorSets().size(); ++c) {
@@ -2511,7 +2518,7 @@ namespace RenderCore { namespace ImplVulkan
 			auto compiled = _globalsContainer->_pools._descriptorSetLayoutCache->CompileDescriptorSetLayout(
 				srcBinding._signature,
 				srcBinding._name,
-				srcBinding._pipelineType == PipelineType::Graphics ? VK_SHADER_STAGE_ALL_GRAPHICS : VK_SHADER_STAGE_COMPUTE_BIT );
+				srcBinding._pipelineType == PipelineType::Graphics ? graphicsStageFlags : VK_SHADER_STAGE_COMPUTE_BIT );
 			descSetBindings[c]._layout = compiled->_layout;
 			descSetBindings[c]._blankDescriptorSet = compiled->_blankBindings;
 			#if defined(VULKAN_VERBOSE_DEBUG)
@@ -2541,7 +2548,11 @@ namespace RenderCore { namespace ImplVulkan
 		if (!_globalsContainer->_pools._descriptorSetLayoutCache)
 			_globalsContainer->_pools._descriptorSetLayoutCache = Metal_Vulkan::Internal::CreateCompiledDescriptorSetLayoutCache();
 
-		VkShaderStageFlags shaderStages = pipelineType == PipelineType::Graphics ? VK_SHADER_STAGE_ALL_GRAPHICS : VK_SHADER_STAGE_COMPUTE_BIT;
+		unsigned graphicsStageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+		if (GetObjectFactory().GetXLEFeatures()._geometryShaders) graphicsStageFlags |= VK_SHADER_STAGE_GEOMETRY_BIT;
+		if (GetObjectFactory().GetXLEFeatures()._meshShaders) graphicsStageFlags |= VK_SHADER_STAGE_MESH_BIT_EXT;
+
+		VkShaderStageFlags shaderStages = pipelineType == PipelineType::Graphics ? graphicsStageFlags : VK_SHADER_STAGE_COMPUTE_BIT;
 		auto descSetLayout = _globalsContainer->_pools._descriptorSetLayoutCache->CompileDescriptorSetLayout(signature, {}, shaderStages); // don't have the name available here
 		return std::make_shared<Metal_Vulkan::CompiledDescriptorSet>(
 			_globalsContainer->_objectFactory, _globalsContainer->_pools,

@@ -23,6 +23,7 @@ namespace RenderCore { namespace Metal_Vulkan
         PFN_vkCmdBeginTransformFeedbackEXT _beginTransformFeedback = nullptr;
         PFN_vkCmdBindTransformFeedbackBuffersEXT _bindTransformFeedbackBuffers = nullptr;
         PFN_vkCmdEndTransformFeedbackEXT _endTransformFeedback = nullptr;
+        PFN_vkCmdDrawMeshTasksEXT _drawMeshTasks = nullptr;
 
         #if defined(VULKAN_ENABLE_DEBUG_EXTENSIONS)
             PFN_vkSetDebugUtilsObjectNameEXT _setObjectName = nullptr;

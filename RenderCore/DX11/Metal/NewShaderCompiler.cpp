@@ -380,7 +380,8 @@ namespace RenderCore { namespace Metal_DX11
 
 			std::vector<LPCWSTR> fixedArguments;
 			fixedArguments.push_back(L"-spirv");
-			fixedArguments.push_back(L"-fspv-target-env=vulkan1.1");
+			// Vulkan 1.2 environment required for mesh shaders. In theory, we could fallback to older Vulkan for other shaders
+			fixedArguments.push_back(L"-fspv-target-env=vulkan1.2");
 			fixedArguments.push_back(L"-fvk-use-dx-layout");			// XLE associates the DirectX alignment rules with HLSL source;
 			if (_capabilities & CompilerCapability::Float16)
 				fixedArguments.push_back(L"-enable-16bit-types");
@@ -595,7 +596,8 @@ namespace RenderCore { namespace Metal_DX11
 			std::make_pair(L"VULKAN", L"1")
 		};
 
-		std::string defaultShaderModel = "6_2";
+		// Shader model 6_5 required for mesh shaders... But 6_2 is sufficient for most of our needs
+		std::string defaultShaderModel = "6_5";
 		return std::make_shared<DXShaderCompiler>(std::move(fixedDefines), ShaderFeatureLevel::Level_11_0, std::move(defaultShaderModel), capabilities);
 	}
 
@@ -605,7 +607,8 @@ namespace RenderCore { namespace Metal_DX11
 			std::make_pair(L"VULKAN", L"1")
 		};
 
-		std::string defaultShaderModel = "6_2";
+		// Shader model 6_5 required for mesh shaders... But 6_2 is sufficient for most of our needs
+		std::string defaultShaderModel = "6_5";
 		return std::make_shared<DummyDXShaderCompiler>(std::move(fixedDefines), ShaderFeatureLevel::Level_11_0, std::move(defaultShaderModel), capabilities);
 	}
 }}

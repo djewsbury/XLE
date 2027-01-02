@@ -119,9 +119,9 @@ namespace RenderCore
 
 	enum class ShaderStage
     {
-        Vertex, Pixel, Geometry, Hull, Domain, Compute,
-        Null,
-        Max
+        Vertex=0, Pixel=1, Geometry=2, Compute=3, Mesh=4,
+        CommonLimit=5,
+        Hull=CommonLimit, Domain=6, Null=7
     };
 
 	const char* AsString(ShaderStage);

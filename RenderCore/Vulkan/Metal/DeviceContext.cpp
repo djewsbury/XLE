@@ -216,7 +216,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		#if defined(_DEBUG)
 			if (!Verbose.IsEnabled()) return;
 
-			const CompiledShaderByteCode* shaders[(unsigned)ShaderStage::Max] = {};
+			const CompiledShaderByteCode* shaders[(unsigned)ShaderStage::Null] = {};
 			Log(Verbose) << "-------------VertexShader------------" << std::endl;
 			Log(Verbose) << SPIRVReflection(GetBoundShaderProgram()->GetCompiledCode(ShaderStage::Vertex).GetByteCode()) << std::endl;
 			Log(Verbose) << "-------------PixelShader------------" << std::endl;
@@ -241,7 +241,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		#if defined(_DEBUG)
 			if (!Verbose.IsEnabled()) return;
 
-			const CompiledShaderByteCode* shaders[(unsigned)ShaderStage::Max] = {};
+			const CompiledShaderByteCode* shaders[(unsigned)ShaderStage::Null] = {};
 			Log(Verbose) << "-------------VertexShader------------" << std::endl;
 			Log(Verbose) << SPIRVReflection(pipeline._shader.GetCompiledCode(ShaderStage::Vertex).GetByteCode()) << std::endl;
 			Log(Verbose) << "-------------PixelShader------------" << std::endl;
@@ -278,7 +278,22 @@ namespace RenderCore { namespace Metal_Vulkan
 				startVertexLocation, 0);
 		}
 	}
-	
+
+	void GraphicsEncoder_ProgressivePipeline::DrawMeshTasks(unsigned groupCountX, unsigned groupCountY, unsigned groupCountZ)
+	{
+		assert(groupCountX > 0 && groupCountY > 0 && groupCountZ > 0);
+		assert(_sharedState->_commandList.GetUnderlying());
+		ValidateFlushedBoundUniforms();
+		if (BindGraphicsPipeline()) {
+			assert(_currentGraphicsPipeline->_shader.GetModule(ShaderStage::Mesh));
+			auto& extFn = _sharedState->_objectFactory->GetExtensionFunctions();
+			assert(extFn._drawMeshTasks);
+			(*extFn._drawMeshTasks)(
+				_sharedState->_commandList.GetUnderlying().get(),
+				groupCountX, groupCountY, groupCountZ);
+		}
+	}
+
 	void GraphicsEncoder_ProgressivePipeline::DrawIndexed(unsigned indexCount, unsigned startIndexLocation)
 	{
 		assert(_sharedState->_commandList.GetUnderlying());
@@ -331,7 +346,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		}
 	}
 
-	void GraphicsEncoder_ProgressivePipeline::DrawAuto() 
+	void GraphicsEncoder_ProgressivePipeline::DrawAuto()
 	{
 		assert(0);      // not implemented
 	}
@@ -433,6 +448,20 @@ namespace RenderCore { namespace Metal_Vulkan
 			checked_cast<const Resource*>(&res)->GetBuffer(),
 			offset,
 			1, sizeof(uint32_t)*5);
+	}
+
+	void GraphicsEncoder_Optimized::DrawMeshTasks(const GraphicsPipeline& pipeline, unsigned groupCountX, unsigned groupCountY, unsigned groupCountZ)
+	{
+		assert(groupCountX > 0 && groupCountY > 0 && groupCountZ > 0);
+		ValidateFlushedBoundUniforms();
+		assert(pipeline._shader.GetModule(ShaderStage::Mesh));
+		BindPipeline(pipeline);
+		assert(_sharedState->_objectFactory->GetXLEFeatures()._meshShaders);
+		auto& extFn = _sharedState->_objectFactory->GetExtensionFunctions();
+		assert(extFn._drawMeshTasks);
+		(*extFn._drawMeshTasks)(
+			_sharedState->_commandList.GetUnderlying().get(),
+			groupCountX, groupCountY, groupCountZ);
 	}
 
 	void SharedEncoder::BindDescriptorSet(
@@ -747,7 +776,7 @@ namespace RenderCore { namespace Metal_Vulkan
 		#if defined(_DEBUG)
 			if (!Verbose.IsEnabled()) return;
 
-			const CompiledShaderByteCode* shaders[(unsigned)ShaderStage::Max] = {};
+			const CompiledShaderByteCode* shaders[(unsigned)ShaderStage::Null] = {};
 			Log(Verbose) << "-------------ComputeShader------------" << std::endl;
 			Log(Verbose) << SPIRVReflection(pipeline._shader.GetCompiledCode().GetByteCode()) << std::endl;
 			shaders[(unsigned)ShaderStage::Compute] = &pipeline._shader.GetCompiledCode();

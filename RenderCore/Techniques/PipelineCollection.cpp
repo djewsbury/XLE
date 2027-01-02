@@ -109,7 +109,7 @@ namespace RenderCore { namespace Techniques
 	static void CheckPipeline(const GraphicsPipelineDesc& pipeline, const VertexInputStates& inputStates)
 	{
 		#if defined(_DEBUG)
-			auto& vShader = pipeline._shaders[0];
+			auto& vShader = pipeline._shaders[(unsigned)ShaderStage::Vertex];
 			if (vShader.index() == 1 && XlFindStringI(std::get<ShaderCompileResourceName>(vShader)._filename, "nopatches")) {
 				bool hasPosition = false;
 				for (auto& a:inputStates._inputAssembly) hasPosition |= (a._semanticName == "POSITION" || a._semanticName == "LOCALPOSITION");

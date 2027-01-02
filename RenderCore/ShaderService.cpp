@@ -25,6 +25,7 @@ namespace RenderCore
         case 'd':   return ShaderStage::Domain;
         case 'h':   return ShaderStage::Hull;
         case 'c':   return ShaderStage::Compute;
+        case 'm':   return ShaderStage::Mesh;
         default:    return ShaderStage::Null;
         }
     }
@@ -172,5 +173,6 @@ namespace RenderCore
 	std::string s_SMDS = "ds_*";
 	std::string s_SMHS = "hs_*";
 	std::string s_SMCS = "cs_*";
+	std::string s_SMMS = "ms_*";
 }
 

@@ -65,7 +65,7 @@ namespace RenderCore { namespace Techniques
 		#if defined(_DEBUG)
 			struct DebugInfo
 			{
-				std::string _vsDescription, _psDescription, _gsDescription;	
+				std::string _vsDescription, _psDescription, _gsDescription, _msDescription;
 			};
 			DebugInfo _debugInfo;
 		#endif

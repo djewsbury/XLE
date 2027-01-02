@@ -88,6 +88,7 @@ namespace RenderCore { namespace Techniques
 		void        DrawAuto() const;
 		void        DrawIndirect(const IResource& res, unsigned offset=0) const;
 		void        DrawIndexedIndirect(const IResource& res, unsigned offset=0) const;
+		void        DrawMeshTasks(unsigned groupCountX, unsigned groupCountY = 1, unsigned groupCountZ = 1) const;
 	};
 
 	struct Drawable;

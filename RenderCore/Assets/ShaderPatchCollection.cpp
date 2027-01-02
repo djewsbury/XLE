@@ -192,6 +192,8 @@ namespace RenderCore { namespace Assets
 			formatter.WriteKeyedValue("OverridePS", patchCollection.GetOverrideShader(ShaderStage::Pixel));
 		if (!patchCollection.GetOverrideShader(ShaderStage::Geometry).IsEmpty())
 			formatter.WriteKeyedValue("OverrideGS", patchCollection.GetOverrideShader(ShaderStage::Geometry));
+		if (!patchCollection.GetOverrideShader(ShaderStage::Mesh).IsEmpty())
+			formatter.WriteKeyedValue("OverrideMS", patchCollection.GetOverrideShader(ShaderStage::Mesh));
 	}
 
 	std::ostream& SerializationOperator(std::ostream& str, const ShaderPatchCollection& patchCollection)
@@ -247,6 +249,9 @@ namespace RenderCore { namespace Assets
 					continue;
 				} else if (XlEqString(name, "OverrideGS")) {
 					_overrideShaders[2] = RequireStringValue(formatter).AsString();
+					continue;
+				} else if (XlEqString(name, "OverrideMS")) {
+					_overrideShaders[(unsigned)ShaderStage::Mesh] = RequireStringValue(formatter).AsString();
 					continue;
 				}
 

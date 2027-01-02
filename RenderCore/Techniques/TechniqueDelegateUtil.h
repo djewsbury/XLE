@@ -35,7 +35,8 @@ namespace RenderCore { namespace Techniques
 			void Configure(
 				GraphicsPipelineDesc& nascentDesc,
 				std::shared_ptr<ShaderPatchInstantiationUtil> shaderPatches,
-				IteratorRange<const uint64_t*> iaAttributes);
+				IteratorRange<const uint64_t*> iaAttributes,
+				bool isMeshShader);
 		};
 
 		std::vector<std::pair<uint64_t, Entry>> _entries;
